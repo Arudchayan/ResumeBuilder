@@ -336,7 +336,7 @@ export function EditorPage() {
               <FileText className="h-4 w-4" />
             </span>
             <span className="brand-copy">
-              <span className="brand-title">Resume Builder</span>
+              <span className="brand-title">Resume Forge</span>
               <span className="brand-context">
                 {doc.name || "Untitled resume"} <span aria-hidden="true">·</span>{" "}
                 {TEMPLATES.find((template) => template.id === doc.template)?.name}

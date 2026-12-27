@@ -1,15 +1,19 @@
 @import "tailwindcss";
 @import "@resume/ui/styles.css";
+@import "./gallery.css";
+@source "../../../packages/ui/src";
+@source "../../../packages/templates/src";
 
 @theme {
-  --font-sans: "Source Sans 3", "Segoe UI", sans-serif;
-  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: system-ui, sans-serif;
+  --font-display: Georgia, "Times New Roman", serif;
 }
 
 :root {
   color-scheme: light;
-  --workspace-ink: #173033;
-  --workspace-muted: #6c7d7d;
+  --font-body: system-ui, sans-serif;
+  --workspace-ink: #182e33;
+  --workspace-muted: #526768;
   --workspace-line: #dce8e6;
   --workspace-panel: rgba(255, 255, 255, 0.88);
   --workspace-canvas: #edf4f2;
@@ -24,9 +28,7 @@ body,
 
 body {
   margin: 0;
-  background:
-    radial-gradient(circle at 8% 0%, rgba(197, 231, 224, 0.42), transparent 32rem),
-    linear-gradient(180deg, #f7fbfa 0%, var(--workspace-canvas) 100%);
+  background: #f8f6f0;
   color: var(--workspace-ink);
   font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   text-rendering: optimizeLegibility;
