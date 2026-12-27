@@ -1,153 +1,45 @@
-import type { KeyboardEvent } from "react";
-import type { LayoutIr, IrBlock } from "../ir/documentToIr.js";
+import type { IrBlock, LayoutIr } from "../ir/documentToIr.js";
 import { themeCssVars } from "@resume/ui";
 import { PageBreakGuides } from "./PageBreakGuides.js";
 import { PAPER_PRESETS, type PaperId } from "./paper.js";
+import "./ResumePreview.css";
 
-function BlockView({
-  block,
-  onSectionClick,
-  compact,
-}: {
-  block: IrBlock;
-  onSectionClick?: (sectionId: string) => void;
-  compact?: boolean;
-}) {
-  const clickable = block.sectionId
-    ? {
-        role: "button" as const,
-        tabIndex: 0,
-        onClick: () => onSectionClick?.(block.sectionId!),
-        onKeyDown: (e: KeyboardEvent) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onSectionClick?.(block.sectionId!);
-          }
-        },
-      }
-    : {};
-
-  const sectionAttrs = block.sectionId
-    ? { "data-section": block.sectionId }
-    : {};
-
+function BlockView({ block }: { block: IrBlock }) {
   switch (block.type) {
     case "heading":
-      if (block.level === 1) {
-        return (
-          <h1 className="rb-keep text-3xl font-extrabold leading-tight text-slate-900" {...sectionAttrs} {...clickable}>
-            {block.text}
-          </h1>
-        );
-      }
-      return (
-        <h2
-          className="rb-keep mb-2 mt-4 text-[12px] font-extrabold uppercase tracking-[0.18em] text-[var(--theme-dark)]"
-          {...sectionAttrs}
-          {...clickable}
-        >
-          {block.text}
-        </h2>
-      );
+      return block.level === 1 ? <h1>{block.text}</h1> : <h2>{block.text}</h2>;
     case "accentBar":
-      return <div className="my-4 h-1.5 w-16 rounded-full bg-[var(--theme-primary)]" />;
+      return <hr />;
     case "paragraph":
-      return (
-        <p
-          className={
-            block.muted
-              ? "rb-keep mt-1 font-bold text-[var(--theme-dark)]"
-              : `rb-keep text-[13px] leading-relaxed text-slate-800 ${compact ? "text-[12px]" : ""}`
-          }
-          {...sectionAttrs}
-          {...clickable}
-        >
-          {block.text}
-        </p>
-      );
+      return <p className={block.muted ? "rb-headline" : block.compact ? "rb-dense" : ""}>{block.text}</p>;
     case "kv":
-      return (
-        <div className="rb-keep my-2 text-[12px] text-slate-800" {...sectionAttrs} {...clickable}>
-          <div className="mb-0.5 text-[10px] uppercase tracking-wider text-slate-500">{block.label}</div>
-          <div className="break-all leading-relaxed">{block.value}</div>
-        </div>
-      );
+      return <div className="rb-keep rb-field"><small>{block.label}</small>{block.value}</div>;
     case "link":
-      return (
-        <a
-          href={block.href}
-          target="_blank"
-          rel="noreferrer noopener"
-          onClick={(e) => e.stopPropagation()}
-          className="rb-keep block text-[12px] font-medium hover:underline text-[var(--theme-primary)]"
-          {...sectionAttrs}
-          {...clickable}
-        >
-          {block.label}
-        </a>
-      );
+      return <a href={block.href} target="_blank" rel="noreferrer noopener">{block.label}</a>;
     case "photo":
-      return (
-        <img src={block.src} alt="" className="rb-keep mb-6 mx-auto h-28 w-28 rounded-full border object-cover shadow-sm" />
-      );
+      return <img src={block.src} referrerPolicy="no-referrer" alt="" />;
     case "lineItem":
+      return <p className="rb-keep"><strong>{block.text}</strong> {block.muted}</p>;
+    case "entry":
       return (
-        <div className="rb-keep my-1 text-[12.5px]" {...sectionAttrs} {...clickable}>
-          <span className="font-semibold">{block.text}</span>{" "}
-          {block.muted ? <span className="text-slate-500">{block.muted}</span> : null}
-        </div>
-      );
-    case "entry": {
-      const isCompactEntry = Boolean(block.url);
-      return (
-        <article className={`rb-entry ${isCompactEntry ? "my-1.5" : "mb-3"}`} {...sectionAttrs} {...clickable}>
-          <div className={isCompactEntry ? "font-semibold text-[12.5px]" : "text-sm font-bold"}>
-            {block.title}
-            {isCompactEntry && block.url ? (
-              <a
-                href={normalizeUrl(block.url)}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="ml-1 text-xs hover:underline"
-                style={{ color: "var(--theme-primary)" }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                ↗
-              </a>
-            ) : null}
-          </div>
-          {block.subtitle ? <div className="text-slate-600">{block.subtitle}</div> : null}
-          {block.meta ? (
-            <div className={isCompactEntry ? "text-slate-600" : "text-xs text-slate-500"}>{block.meta}</div>
-          ) : null}
+        <article className="rb-entry">
+          <header>
+            <strong>{block.title}</strong>
+            {block.meta && <span>{block.meta}</span>}
+          </header>
+          {block.subtitle && <div className="rb-company">{block.subtitle}</div>}
+          {block.url && <a href={block.url} target="_blank" rel="noreferrer noopener">{block.url}</a>}
           {block.subsections?.map((sec, i) => (
-            <div key={i} className="rb-keep mt-2">
-              {sec.title ? <div className="mt-1 font-semibold text-slate-900">{sec.title}</div> : null}
-              {sec.bullets.map((line, j) => (
-                <div
-                  key={j}
-                  className="rb-keep my-1 grid gap-2 text-[12.5px]"
-                  style={{ gridTemplateColumns: "12px 1fr" }}
-                >
-                  <span style={{ color: "var(--theme-dark)" }}>•</span>
-                  <span>{line}</span>
-                </div>
-              ))}
+            <div key={i}>
+              {sec.title && <h3>{sec.title}</h3>}
+              {sec.bullets.length > 0 && (
+                <ul>{sec.bullets.map((line, j) => <li className="rb-keep" key={j}>{line}</li>)}</ul>
+              )}
             </div>
           ))}
-          {block.body?.map((line, i) => (
-            <div key={i} className="mt-1 text-[12.5px]">
-              {line}
-            </div>
-          ))}
+          {block.body?.map((line, i) => <p key={i}>{line}</p>)}
         </article>
       );
-    }
-    default: {
-      const _exhaustive: never = block;
-      void _exhaustive;
-      return null;
-    }
   }
 }
 
@@ -181,12 +73,21 @@ export function ResumePreview({
 
   const renderColumn = (blocks: IrBlock[], key: string) =>
     blocks.map((block, idx) => (
-      <BlockView
+      <div
         key={`${key}-${idx}-${block.type}`}
-        block={block}
-        onSectionClick={onSectionClick}
-        compact={ir.templateId === "compact"}
-      />
+        data-section={block.sectionId}
+        className={onSectionClick && block.type !== "link" ? "rb-editable" : undefined}
+        onClick={onSectionClick && block.sectionId ? (event) => {
+          if (!(event.target as Element).closest("a,button")) onSectionClick(block.sectionId!);
+        } : undefined}
+      >
+        {onSectionClick && block.sectionId && blocks[idx - 1]?.sectionId !== block.sectionId && (
+          <button type="button" className="rb-jump" onClick={() => onSectionClick(block.sectionId!)}>
+            Edit {block.sectionId}
+          </button>
+        )}
+        <BlockView block={block} />
+      </div>
     ));
 
   return (
@@ -208,7 +109,7 @@ export function ResumePreview({
         style={{
           width: `${paper.widthMm}mm`,
           minHeight: `${paper.heightMm}mm`,
-          fontSize: `${fontScale}%`,
+          fontSize: `${(ir.templateId === "compact" ? 12.5 : 14) * fontScale / 100}px`,
           ...(isSidebar ? {} : { padding: `${pad}px` }),
         }}
       >
@@ -221,7 +122,7 @@ export function ResumePreview({
         {isSidebar ? (
           <div
             className="sheet-grid relative z-[1] grid"
-            style={{ gridTemplateColumns: "30% 1fr", minHeight: `${paper.heightMm}mm` }}
+            style={{ gridTemplateColumns: "30% minmax(0, 1fr)", minHeight: `${paper.heightMm}mm` }}
           >
             <aside
               className="border-r"
@@ -231,13 +132,7 @@ export function ResumePreview({
                   "linear-gradient(180deg, var(--theme-gradient-from) 0%, var(--theme-gradient-to) 100%)",
               }}
             >
-              {ir.columns.find((c) => c.id === "aside")?.blocks.map((block, idx) => (
-                <BlockView
-                  key={`aside-${idx}-${block.type}`}
-                  block={block}
-                  onSectionClick={onSectionClick}
-                />
-              ))}
+              {renderColumn(ir.columns.find((c) => c.id === "aside")?.blocks ?? [], "aside")}
             </aside>
             <main style={{ padding: `${pad}px` }}>
               {renderColumn(ir.columns.find((c) => c.id === "main")?.blocks ?? [], "main")}
@@ -251,13 +146,6 @@ export function ResumePreview({
       </div>
     </div>
   );
-}
-
-function normalizeUrl(url?: string) {
-  const raw = (url || "").trim();
-  if (!raw) return "";
-  if (/^https?:\/\//i.test(raw)) return raw;
-  return `https://${raw}`;
 }
 
 export function TemplateThumb({

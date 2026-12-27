@@ -2,6 +2,7 @@ export {
   documentToIr,
   TEMPLATES,
   type LayoutIr,
+  type LayoutOptions,
   type IrBlock,
 } from "./ir/documentToIr.js";
 
@@ -21,3 +22,4 @@ export {
   trimOlderJobs,
   type SkillsDensity,
 } from "./preview/layoutAssist.js";
+export { themes } from "@resume/ui";

@@ -39,7 +39,8 @@ export function measureSheetPages(
   paper: { widthMm: number; heightMm: number },
 ): SheetPageMetrics {
   const widthPx = Math.max(1, sheet.offsetWidth);
-  const heightPx = Math.max(sheet.scrollHeight, sheet.offsetHeight, 1);
+  // Absolute page guides extend scrollHeight even after content shrinks.
+  const heightPx = Math.max(sheet.offsetHeight, 1);
   const heightMm = (heightPx / widthPx) * paper.widthMm;
   // Tiny slack so a sheet that is exactly one page does not round up to 2.
   const pages = Math.max(1, Math.ceil((heightMm - 0.75) / paper.heightMm));

@@ -62,3 +62,8 @@ describe("suggestFitStep", () => {
     ).toBeNull();
   });
 });
+
+it("shrinks after fit even when guides extend into the previous third page", () => {
+  const sheet = { offsetWidth: 794, offsetHeight: 1123, scrollHeight: 3371 } as HTMLElement;
+  expect(measureSheetPages(sheet, PAPER_PRESETS.a4).pages).toBe(1);
+});
