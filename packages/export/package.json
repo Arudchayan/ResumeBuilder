@@ -17,6 +17,7 @@
     "docx": "^9.5.1"
   },
   "devDependencies": {
+    "jszip": "3.10.1",
     "typescript": "^7.0.2"
   }
 }
