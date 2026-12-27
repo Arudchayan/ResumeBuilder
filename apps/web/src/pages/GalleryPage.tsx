@@ -111,6 +111,7 @@ function Library() {
 }
 
 export function GalleryPage() {
+  const sessionOnly = useAppStore((s) => s.sessionOnly);
   const setModal = useAppStore((s) => s.setModal);
   const importJsonFile = useAppStore((s) => s.importJsonFile);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -158,7 +159,7 @@ export function GalleryPage() {
               <p>Choose a layout now, change it anytime. Export to PDF or Word.</p>
             </div>
             <button onClick={() => setModal("privacy")}>
-              <HardDrive size={17} aria-hidden="true" /> Stored in this browser
+              <HardDrive size={17} aria-hidden="true" /> {sessionOnly ? "This session only" : "Stored in this browser"}
             </button>
           </div>
           <ul className="template-grid">

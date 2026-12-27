@@ -132,6 +132,7 @@ export function EditorPage() {
   const setActiveSection = useAppStore((s) => s.setActiveSection);
   const zoom = useAppStore((s) => s.zoom);
   const setZoom = useAppStore((s) => s.setZoom);
+  const sessionOnly = useAppStore((s) => s.sessionOnly);
   const dirty = useAppStore((s) => s.dirty);
   const lastSaved = useAppStore((s) => s.lastSaved);
   const setScreen = useAppStore((s) => s.setScreen);
@@ -157,14 +158,18 @@ export function EditorPage() {
 
   const order = ensureSectionOrder(doc);
   const [exportOpen, setExportOpen] = useState(false);
+  const [hideExtras, setHideExtras] = useState(false);
   const [limitRoles, setLimitRoles] = useState(false);
   const [approvedPhoto, setApprovedPhoto] = useState("");
-  const output = useMemo(() => limitRoles ? trimOlderJobs(doc, 3) : doc, [doc, limitRoles]);
+  const output = useMemo(() => {
+    const roles = limitRoles ? trimOlderJobs(doc, 3) : doc;
+    return hideExtras ? { ...roles, sectionVisibility: applyOnePageVisibility(roles) } : roles;
+  }, [doc, limitRoles, hideExtras]);
   const allowRemotePhoto = Boolean(approvedPhoto && approvedPhoto === doc.photo.url);
-  const ir = useMemo(() => documentToIr(output, { skillsDensity, allowRemotePhoto }),
-    [output, skillsDensity, allowRemotePhoto]);
+  const ir = useMemo(() => documentToIr(output, { skillsDensity, allowRemotePhoto: approvedPhoto }),
+    [output, skillsDensity, approvedPhoto]);
   const review = [
-    !doc.name.trim() && ["identity", "Add your full name"],
+    doc.sectionVisibility?.identity === false ? ["identity", "Identity is hidden"] : !doc.name.trim() && ["identity", "Add your full name"],
     doc.sectionVisibility?.contact === false ? ["contact", "Contact details are hidden"] :
       !doc.contact.email.trim() && !doc.contact.phone.trim() ? ["contact", "Add an email or phone number"] :
       doc.contact.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(doc.contact.email) && ["contact", "Check your email address"],
@@ -174,7 +179,7 @@ export function EditorPage() {
     setExportOpen(false);
     setActiveSection(id);
     setMobilePane("edit");
-    requestAnimationFrame(() => document.getElementById("main")?.focus());
+    requestAnimationFrame(() => document.getElementById("editor-panel")?.focus());
   };
   const cssVars = themeCssVars(doc.theme);
   const activeMeta = SECTION_CONFIG.find((section) => section.id === activeSection);
@@ -211,17 +216,23 @@ export function EditorPage() {
     const updateMetrics = () => {
       const sheet = host.querySelector<HTMLElement>(".sheet");
       if (!sheet?.offsetWidth) return;
+      host.style.setProperty("--scaled-height", `${Math.ceil(sheet.offsetHeight * zoom)}px`);
       setPageMetrics(measureSheetPages(sheet, paper));
       setCrossings(findPageCrossings(sheet, paper));
     };
 
     updateMetrics();
-    const observer = new ResizeObserver(() => updateMetrics());
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(updateMetrics);
+    });
     const sheet = host.querySelector<HTMLElement>(".sheet");
     if (sheet) observer.observe(sheet);
-    observer.observe(host);
+
     window.addEventListener("resize", updateMetrics);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", updateMetrics);
     };
@@ -334,9 +345,8 @@ export function EditorPage() {
       return;
     }
     if (mode === "one-page") {
-      const visibility = applyOnePageVisibility(doc);
-      apply({ type: "setDocument", document: { ...doc, sectionVisibility: visibility } });
-      void fitToPages(1, { fontScale: 90, contentPadding: 32 });
+      setHideExtras(!hideExtras);
+      if (!hideExtras) void fitToPages(1, { fontScale: 90, contentPadding: 32 });
       return;
     }
     if (mode === "recent-jobs") {
@@ -353,7 +363,7 @@ export function EditorPage() {
             <span className="brand-copy">
               <span className="brand-title">Resume Forge</span>
               <span className="brand-context">
-                {doc.name || "Untitled resume"} <span aria-hidden="true">·</span>{" "}
+                {doc.draftTitle?.trim() || doc.name || "Untitled resume"} <span aria-hidden="true">·</span>{" "}
                 {TEMPLATES.find((template) => template.id === doc.template)?.name}
               </span>
             </span>
@@ -361,7 +371,7 @@ export function EditorPage() {
 
           <div className="workspace-status" aria-live="polite">
             <span className={`status-dot ${dirty ? "is-dirty" : ""}`} aria-hidden="true" />
-            {dirty ? "Unsaved changes" : formatSavedTime(lastSaved)}
+            {sessionOnly ? "This session only" : dirty ? "Unsaved changes" : formatSavedTime(lastSaved)}
           </div>
 
           <div className="workspace-actions">
@@ -409,6 +419,7 @@ export function EditorPage() {
               ))}
             </div>
           )}
+          {hideExtras && <p>One-page mode hides photos, awards, publications and long certification lists.</p>}
           {limitRoles && <p>Only the first three roles appear in PDF and Word.</p>}
           <Button disabled={!!exporting} onClick={() => void runExport("pdf")}>
             <Download size={18} /> Print or save PDF · {paper.name}
@@ -417,7 +428,7 @@ export function EditorPage() {
           <Button variant="secondary" disabled={!!exporting} onClick={() => void runExport("docx")}>
             <FileText size={18} /> Download Word (.docx)
           </Button>
-          <p>Editable document. Word may reflow the layout.</p>
+          <p>Editable document. Word may reflow the layout. For portraits, upload a JPG or PNG.</p>
           <Button variant="secondary" onClick={exportJson}>
             <FileJson size={18} /> Back up JSON
           </Button>
@@ -425,7 +436,7 @@ export function EditorPage() {
           <Button variant="ghost" onClick={() => setExportOpen(false)}>Close</Button>
         </div>
       </Dialog>
-      <div className="workspace-body">
+      <div className="workspace-body" id="main" tabIndex={-1}>
         <nav className="mobile-pane-switcher" aria-label="Workspace view">
           <button type="button" className={mobilePane === "sections" ? "is-active" : ""}
             aria-current={mobilePane === "sections" ? "page" : undefined}
@@ -524,7 +535,7 @@ export function EditorPage() {
           </aside>
 
           <section
-            id="main" tabIndex={-1}
+            id="editor-panel" tabIndex={-1}
             className={`workspace-editor ${mobilePane !== "edit" ? "is-mobile-hidden" : ""}`}
             aria-label="Resume editor"
           >
@@ -533,7 +544,8 @@ export function EditorPage() {
                 <p className="eyebrow">Edit content</p>
                 <h2 className="panel-title">{activeMeta?.label ?? "Section"}</h2>
               </div>
-              <span className="section-state">
+              <button type="button" className="section-state" title="Toggle section visibility"
+                onClick={() => apply({ type: "setField", path: `sectionVisibility.${activeSection}`, value: doc.sectionVisibility?.[activeSection] === false })}>
                 {doc.sectionVisibility?.[activeSection] === false ? (
                   <>
                     <EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> Hidden
@@ -543,11 +555,11 @@ export function EditorPage() {
                     <Check className="h-3.5 w-3.5" aria-hidden="true" /> Visible
                   </>
                 )}
-              </span>
+              </button>
             </div>
-            <div className="editor-scroll">
+            <div className="editor-scroll" key={activeSection}>
               <SectionEditor doc={doc} sectionId={activeSection} apply={apply} />
-              {activeSection === "photo" && doc.photo.url.startsWith("https://") && !doc.photo.dataUrl && (
+              {activeSection === "photo" && doc.photo.url.startsWith("https://") && !doc.photo.dataUrl.startsWith("data:") && (
                 <label className="photo-permission">
                   <input type="checkbox" checked={allowRemotePhoto}
                     onChange={e => setApprovedPhoto(e.target.checked ? doc.photo.url : "")} />
@@ -641,7 +653,7 @@ export function EditorPage() {
               </Button>
             </div>
             <details className="layout-options">
-              <summary>Page layout &amp; fitting{limitRoles ? " · First 3 roles only" : ""}</summary>
+              <summary>Page layout &amp; fitting{hideExtras ? " · Extras hidden" : ""}{limitRoles ? " · First 3 roles only" : ""}</summary>
               <div className="preview-toolbar">
               <Button
                 variant={showPageGuides ? "primary" : "secondary"}
@@ -687,12 +699,13 @@ export function EditorPage() {
                 className="!min-h-9 !rounded-lg !px-2.5 !py-1.5 text-xs"
                 onClick={() => applyTrimMode("one-page")}
               >
-                Hide extras & fit
+                {hideExtras ? "Show extras" : "Hide extras & fit"}
               </Button>
               <Button
                 variant="ghost"
                 className="!min-h-9 !rounded-lg !px-2.5 !py-1.5 text-xs"
                 onClick={() => {
+                  setHideExtras(false);
                   setLimitRoles(false);
                   setContentPadding(48);
                   setFontScale(100);

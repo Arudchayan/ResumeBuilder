@@ -186,7 +186,7 @@ export class IndexedDbStorage {
           if (!meta) continue;
           metas.push({
             id: meta.id,
-            title: meta.name || "Untitled resume",
+            title: meta.draftTitle.trim() || meta.name || "Untitled resume",
             template: meta.template,
             updatedAt: meta.updatedAt,
           });
