@@ -47,7 +47,13 @@ describe("resume content fidelity", () => {
   it("does not load a portrait from a remote or legacy URL without opt-in", () => {
     const doc = blankResume({ photo: { enabled: true, dataUrl: "https://example.com/p.jpg", url: "" } });
     expect(documentToIr(doc).columns[0]?.blocks).toEqual([]);
-    expect(documentToIr(doc, { allowRemotePhoto: true }).columns[0]?.blocks[0]).toMatchObject({ type: "photo" });
+    const approved = "https://approved.example/portrait.png";
+    const options = { allowRemotePhoto: approved };
+    expect(documentToIr(doc, options).columns[0]?.blocks).toEqual([]);
+    doc.photo.url = approved;
+    expect(documentToIr(doc, options).columns[0]?.blocks[0]).toMatchObject({ type: "photo", src: approved });
+    doc.photo.url = "https://other.example/photo.jpg";
+    expect(documentToIr(doc, options).columns[0]?.blocks).toEqual([]);
   });
 
   it("never creates active links for unsupported schemes while typing", () => {
