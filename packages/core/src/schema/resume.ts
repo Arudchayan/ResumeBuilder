@@ -73,7 +73,9 @@ const TOP_LEVEL_ARRAY_CAPS: Record<string, number> = {
 // Drafts can contain partially typed contact details and long pasted text.
 // Validate structure and image sources on both paths. Only finalized documents
 // require publishable field lengths and contact formats.
-function makeResumeSchema(draft: boolean) {
+export const DRAFT_LIST_LIMIT = 1000;
+
+function makeResumeSchema(draft: boolean, listLimit = DRAFT_LIST_LIMIT) {
   const text = (limit: number) => draft ? z.string() : z.string().trim().max(limit);
   const emailField = () =>
     text(200)
@@ -100,7 +102,7 @@ function makeResumeSchema(draft: boolean) {
 
   const jobSectionSchema = z.object({
     title: text(200).optional().default(""),
-    bullets: z.array(draft ? z.string() : z.string().max(1000)).max(draft ? 1000 : 100).optional().default([]),
+    bullets: z.array(draft ? z.string() : z.string().max(1000)).max(draft ? listLimit : 100).optional().default([]),
   });
 
   const jobSchema = z.object({
@@ -230,7 +232,7 @@ function makeResumeSchema(draft: boolean) {
         .optional()
         .default({ location: "", phone: "", email: "" }),
       links: z.array(linkSchema).max(50).optional().default([]),
-      skills: z.array(text(100)).max(draft ? 1000 : 100).optional().default([]),
+      skills: z.array(text(100)).max(draft ? listLimit : 100).optional().default([]),
       jobs: z.array(jobSchema).max(50).optional().default([]),
       projects: z.array(projectSchema).max(50).optional().default([]),
       certs: z.array(certSchema).max(50).optional().default([]),
@@ -272,7 +274,8 @@ function makeResumeSchema(draft: boolean) {
 }
 
 const resumeSchema = makeResumeSchema(false);
-const draftSchema = makeResumeSchema(true);
+const draftSchema = makeResumeSchema(true, Number.MAX_SAFE_INTEGER);
+const backupSchema = makeResumeSchema(true);
 
 export type ResumeDocument = z.infer<typeof resumeSchema>;
 
@@ -310,10 +313,13 @@ export function parseImportedResume(input: unknown): ResumeDocument {
         .some((key) => Object.hasOwn(input, key))) {
     throw new Error("Choose a resume JSON backup.");
   }
-  const data = input as Record<string, unknown>;
-  const doc = data.backupFormat === "resume-forge-draft-v1"
-    ? parseResumeDraft(data)
-    : parseResumeData(data);
+  // Legacy unversioned JSON can also represent an unfinished draft. Reject
+  // oversized arrays rather than silently truncating a backup during migration.
+  const doc = backupSchema.parse(input);
+  if (doc.photo.dataUrl.startsWith("https://")) {
+    doc.photo.url ||= doc.photo.dataUrl;
+    doc.photo.dataUrl = "";
+  }
   if (doc.photo.enabled && !doc.photo.dataUrl.startsWith("data:image/")) {
     doc.photo.enabled = false;
   }
