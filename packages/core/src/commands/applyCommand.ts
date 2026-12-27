@@ -1,4 +1,4 @@
-import type { ResumeDocument } from "../schema/resume.js";
+import { normalizeTemplateId, normalizeThemeId, parseResumeDraft, type ResumeDocument } from "../schema/resume.js";
 import { getDefaultSectionOrder } from "../schema/sections.js";
 
 export type ResumeCommand =
@@ -19,11 +19,9 @@ export type ArrayKey =
   | "publications"
   | "awards";
 
-const BLOCKED_PATH_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-const PATH_PART = /^[A-Za-z0-9_-]+$/;
-const MAX_PATH_DEPTH = 5;
+const sections = new Set(getDefaultSectionOrder());
 
-/** Per-array growth caps, mirrored by the schema preprocess truncation (skills is setField-only and capped at 100 in the schema). */
+/** Per-array growth caps, mirrored by the schema. */
 export const ARRAY_CAPS: Record<ArrayKey, number> = {
   links: 50,
   jobs: 50,
@@ -39,31 +37,58 @@ function isValidIndex(arr: unknown[], index: number) {
   return Number.isInteger(index) && index >= 0 && index < arr.length;
 }
 
-/**
- * Guarded path writer. Returns false (no mutation) when the path is
- * missing, too deep, not allowlisted, a prototype-pollution attempt,
- * traverses an array, or already holds the value.
- */
-function setByPath(obj: Record<string, unknown>, path: string, value: unknown): boolean {
-  const parts = path.split(".");
-  if (parts.length === 0 || parts.length > MAX_PATH_DEPTH) return false;
-  for (const part of parts) {
-    if (!part || !PATH_PART.test(part) || BLOCKED_PATH_KEYS.has(part)) return false;
-  }
-  let cursor: Record<string, unknown> = obj;
-  for (let i = 0; i < parts.length - 1; i++) {
-    const key = parts[i]!;
-    const next = cursor[key];
-    if (Array.isArray(next)) return false;
-    if (typeof next !== "object" || next === null) {
-      cursor[key] = {};
+// Only edit fields exposed by the editor. Nested writes replace their parent
+// object, so an earlier undo snapshot never observes a later edit.
+function setField(draft: ResumeDocument, path: string, value: unknown): boolean {
+  switch (path) {
+    case "name":
+    case "headline":
+    case "summary":
+      if (typeof value !== "string" || draft[path] === value) return false;
+      draft[path] = value;
+      return true;
+    case "template": {
+      const template = normalizeTemplateId(value);
+      if (value !== template || draft.template === template) return false;
+      draft.template = template;
+      return true;
     }
-    cursor = cursor[key] as Record<string, unknown>;
+    case "theme": {
+      const theme = normalizeThemeId(value);
+      if (value !== theme || draft.theme === theme) return false;
+      draft.theme = theme;
+      return true;
+    }
+    case "skills":
+    case "sectionOrder":
+      if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) return false;
+      if (path === "sectionOrder" && (value.length > 64 || value.some((id) => !sections.has(id)))) return false;
+      if (isDeepEqual(draft[path], value)) return false;
+      draft[path] = [...value];
+      return true;
+    case "photo.enabled":
+      if (typeof value !== "boolean" || draft.photo.enabled === value) return false;
+      draft.photo = { ...draft.photo, enabled: value };
+      return true;
+    case "photo.url":
+      if (typeof value !== "string" || draft.photo.url === value) return false;
+      draft.photo = { ...draft.photo, url: value };
+      return true;
   }
-  const leaf = parts[parts.length - 1]!;
-  if (cursor[leaf] === value) return false;
-  cursor[leaf] = value;
-  return true;
+  if (path.startsWith("contact.")) {
+    const key = path.slice("contact.".length);
+    if (key !== "location" && key !== "phone" && key !== "email") return false;
+    if (typeof value !== "string" || draft.contact[key] === value) return false;
+    draft.contact = { ...draft.contact, [key]: value };
+    return true;
+  }
+  if (path.startsWith("sectionVisibility.")) {
+    const key = path.slice("sectionVisibility.".length);
+    if (!sections.has(key) || typeof value !== "boolean" || draft.sectionVisibility[key] === value) return false;
+    draft.sectionVisibility = { ...draft.sectionVisibility, [key]: value };
+    return true;
+  }
+  return false;
 }
 
 function isDeepEqual(a: unknown, b: unknown): boolean {
@@ -76,11 +101,11 @@ function isDeepEqual(a: unknown, b: unknown): boolean {
 }
 
 export function applyCommand(doc: ResumeDocument, command: ResumeCommand): ResumeDocument {
-  const draft = structuredClone(doc);
+  const draft = { ...doc };
   let mutated = false;
   switch (command.type) {
     case "setField":
-      mutated = setByPath(draft as unknown as Record<string, unknown>, command.path, command.value);
+      mutated = setField(draft, command.path, command.value);
       break;
     case "setPhoto": {
       const photo = draft.photo ?? { enabled: false, url: "", dataUrl: "" };
@@ -94,35 +119,40 @@ export function applyCommand(doc: ResumeDocument, command: ResumeCommand): Resum
       const incoming = command.document as unknown as Record<string, unknown>;
       const target = draft as unknown as Record<string, unknown>;
       for (const [key, value] of Object.entries(incoming)) {
-        if (key === "updatedAt" || key === "id" || BLOCKED_PATH_KEYS.has(key)) continue;
+        if (key === "updatedAt" || key === "id" || !Object.hasOwn(doc, key)) continue;
         if (isDeepEqual(target[key], value)) continue;
-        target[key] = value;
+        target[key] = structuredClone(value);
         mutated = true;
       }
       break;
     }
-    case "addArrayItem": {
-      const arr = draft[command.key] as unknown[];
-      if (!Array.isArray(arr)) break;
-      if (arr.length >= (ARRAY_CAPS[command.key] ?? 100)) break;
-      arr.push(command.item);
-      mutated = true;
-      break;
-    }
-    case "removeArrayItem": {
-      const arr = draft[command.key] as unknown[];
-      if (!Array.isArray(arr) || !isValidIndex(arr, command.index)) break;
-      arr.splice(command.index, 1);
-      mutated = true;
-      break;
-    }
+    case "addArrayItem":
+    case "removeArrayItem":
     case "updateArrayItem": {
-      const arr = draft[command.key] as unknown[];
-      if (!Array.isArray(arr) || !isValidIndex(arr, command.index)) break;
-      if (arr[command.index] === command.item) break;
-      arr[command.index] = command.item;
-      mutated = true;
-      break;
+      const { key } = command;
+      if (!Object.hasOwn(ARRAY_CAPS, key)) break;
+      const arr = doc[key];
+      if (command.type === "addArrayItem" && arr.length >= ARRAY_CAPS[key]) break;
+      if (command.type !== "addArrayItem" && !isValidIndex(arr, command.index)) break;
+      const next: unknown[] = [...arr];
+      if (command.type === "removeArrayItem") {
+        next.splice(command.index, 1);
+      } else {
+        // Validate and copy only the incoming row, never the portrait or
+        // unrelated jobs. Command payloads may be mutated by their callers.
+        let item;
+        try {
+          item = parseResumeDraft({ [key]: [command.item] })[key][0];
+        } catch {
+          break;
+        }
+        if (command.type === "addArrayItem") next.push(item);
+        else {
+          if (isDeepEqual(arr[command.index], item)) break;
+          next[command.index] = item;
+        }
+      }
+      return { ...doc, [key]: next, updatedAt: Date.now() };
     }
     default: {
       const _exhaustive: never = command;
@@ -137,5 +167,8 @@ export function applyCommand(doc: ResumeDocument, command: ResumeCommand): Resum
 }
 
 export function ensureSectionOrder(doc: ResumeDocument): string[] {
-  return doc.sectionOrder?.length ? doc.sectionOrder : getDefaultSectionOrder();
+  // Preserve recognizable user ordering and append missing sections once.
+  const order = new Set(doc.sectionOrder?.filter((id) => sections.has(id)));
+  for (const id of sections) order.add(id);
+  return [...order];
 }

@@ -1,5 +1,5 @@
 import type { ResumeDocument, TemplateId } from "@resume/core";
-import { ensureSectionOrder, SECTION_CONFIG } from "@resume/core";
+import { ensureSectionOrder } from "@resume/core";
 
 import type { SkillsDensity } from "../preview/layoutAssist.js";
 
@@ -73,9 +73,7 @@ function buildColumn(doc: ResumeDocument, target: "aside" | "main", options: Lay
   const push = (block: IrBlock) => blocks.push(block);
   const sidebar = doc.template === "sidebar";
   const asideSections = new Set(["photo", "contact", "skills"]);
-  // Legacy drafts may have partial or duplicate section lists.
-  const order = new Set([...ensureSectionOrder(doc), ...SECTION_CONFIG.map(({ id }) => id)]);
-  for (const sectionId of order) {
+  for (const sectionId of ensureSectionOrder(doc)) {
     if (!visible(doc, sectionId)) continue;
     if ((sidebar && asideSections.has(sectionId)) !== (target === "aside")) continue;
     const start = blocks.length;
