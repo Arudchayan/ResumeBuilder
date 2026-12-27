@@ -2,6 +2,7 @@ import { Button, Dialog } from "@resume/ui";
 import { useAppStore } from "../lib/store";
 
 export function ProductModals() {
+  const sessionOnly = useAppStore((s) => s.sessionOnly);
   const modal = useAppStore((s) => s.modal);
   const setModal = useAppStore((s) => s.setModal);
   const close = () => setModal(null);
@@ -20,7 +21,7 @@ export function ProductModals() {
       </Dialog>
       <Dialog open={modal === "privacy"} title="Privacy" onClose={close}>
         <p>
-          Your resume data is stored in this browser (IndexedDB). Export files are created on your device. Remote images can contact their host.
+          {sessionOnly ? "Drafts will disappear when this tab closes." : "Drafts are saved in this browser using IndexedDB."} Export files are created on your device. Loading an external photo sends a request to its host after you approve it.
         </p>
         <p className="mt-3">Clearing site data or leaving a private browsing session can erase drafts. Save a JSON backup first.</p>
         <div className="mt-4">

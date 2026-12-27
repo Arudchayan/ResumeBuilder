@@ -42,8 +42,8 @@ class SessionLibrary {
 
   async list(): Promise<ResumeMeta[]> {
     return [...this.docs.values()]
-      .map(({ id, name, template, updatedAt }) => ({
-        id, title: name || "Untitled resume", template, updatedAt,
+      .map(({ id, draftTitle, name, template, updatedAt }) => ({
+        id, title: draftTitle?.trim() || name || "Untitled resume", template, updatedAt,
       }))
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }
@@ -364,7 +364,7 @@ export const useAppStore = create<AppState>((set, get) => {
         const copy: ResumeDocument = {
           ...structuredClone(src),
           id: newResumeId("copy"),
-          name: `${src.name || "Untitled resume"} (copy)`,
+          draftTitle: `${(src.draftTitle?.trim() || src.name || "Untitled resume").slice(0, 113)} (copy)`,
         };
         await create(copy);
       } catch (err) {

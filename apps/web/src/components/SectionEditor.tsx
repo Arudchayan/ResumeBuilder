@@ -70,13 +70,13 @@ export function SectionEditor({ doc, sectionId, apply }: Props) {
           <div className="field-stack">
             <Field
               label="Full name"
-              placeholder="e.g. Arudchayan Pirabaharan"
+              placeholder="e.g. Sam Rivera"
               value={doc.name}
               onChange={(event) => apply({ type: "setField", path: "name", value: event.target.value })}
             />
             <Field
               label="Professional headline"
-              placeholder="e.g. Software Engineer · Product-minded builder"
+              placeholder="e.g. Product designer · Accessibility"
               value={doc.headline}
               onChange={(event) => apply({ type: "setField", path: "headline", value: event.target.value })}
             />
@@ -87,6 +87,9 @@ export function SectionEditor({ doc, sectionId, apply }: Props) {
               value={doc.summary}
               onChange={(event) => apply({ type: "setField", path: "summary", value: event.target.value })}
             />
+            <Field label="Library title (private)" maxLength={120}
+              placeholder={doc.name || "e.g. Design lead application"} value={doc.draftTitle ?? ""}
+              onChange={(event) => apply({ type: "setField", path: "draftTitle", value: event.target.value })} />
           </div>
         </div>
       );
@@ -105,8 +108,14 @@ export function SectionEditor({ doc, sectionId, apply }: Props) {
             Show photo on resume
           </label>
           <div className="field-stack">
+            {doc.template !== "sidebar" && <p>Choose Classic Sidebar to include a portrait.</p>}
+            {doc.photo.dataUrl.startsWith("data:") && (
+              <Button variant="secondary" onClick={() => apply({ type: "setField", path: "photo.dataUrl", value: "" })}>
+                Remove uploaded image
+              </Button>
+            )}
             <Field
-              label="Photo URL"
+              label="Photo URL (HTTPS)"
               placeholder="https://…"
               value={doc.photo.url}
               onChange={(event) => apply({ type: "setField", path: "photo.url", value: event.target.value })}
@@ -227,6 +236,11 @@ export function SectionEditor({ doc, sectionId, apply }: Props) {
                     />
                   </div>
                 ))}
+                <Button variant="secondary" disabled={job.sections.length >= 20}
+                  onClick={() => apply({ type: "updateArrayItem", key: "jobs", index,
+                    item: { ...job, sections: [...job.sections, { title: "", bullets: [""] }] } })}>
+                  Add role focus
+                </Button>
               </div>
             )}
           />
@@ -265,7 +279,7 @@ function GenericListSection({ doc, sectionId, apply }: { doc: ResumeDocument; se
               const update = (value: string) =>
                 apply({ type: "updateArrayItem", key, index, item: { ...item, [field]: value } });
               if (field === "description") {
-                return <Field key={field} multiline label={label} value={item[field] ?? ""} onChange={(event) => update(event.target.value)} className="sm:col-span-2" />;
+                return <div key={field} className="sm:col-span-2"><Field multiline label={label} value={item[field] ?? ""} onChange={(event) => update(event.target.value)} /></div>;
               }
               return <Field key={field} label={label} value={item[field] ?? ""} onChange={(event) => update(event.target.value)} />;
             })}
@@ -345,10 +359,12 @@ function BulletEditor({ bullets, onChange }: { bullets: string[]; onChange: (bul
               onChange(next);
             }}
             onKeyDown={(event) => {
-              if (event.key !== "Enter") return;
+              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
               event.preventDefault();
               const next = [...bullets];
+              const row = event.currentTarget.parentElement;
               next.splice(index + 1, 0, "");
+              requestAnimationFrame(() => row?.nextElementSibling?.querySelector("input")?.focus());
               onChange(next);
             }}
           />
@@ -395,7 +411,7 @@ function SkillChips({ skills, onChange }: { skills: string[]; onChange: (skills:
         label="Add a skill"
         placeholder="Type a skill and press Enter"
         onKeyDown={(event) => {
-          if (event.key !== "Enter") return;
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
           event.preventDefault();
           const input = event.target as HTMLInputElement;
           const value = input.value.trim();
