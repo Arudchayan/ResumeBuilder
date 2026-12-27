@@ -6,7 +6,7 @@ export {
   type IrBlock,
 } from "./ir/documentToIr.js";
 
-export { ResumePreview, TemplateThumb } from "./preview/ResumePreview.js";
+export { ResumePreview } from "./preview/ResumePreview.js";
 export {
   PAPER_PRESETS,
   measureSheetPages,

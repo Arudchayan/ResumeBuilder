@@ -220,6 +220,7 @@ function makeResumeSchema(draft: boolean, listLimit = DRAFT_LIST_LIMIT) {
     },
     z.object({
       id: z.string().optional().default(""),
+      draftTitle: z.string().max(120).optional(),
       name: text(200).optional().default(""),
       headline: text(200).optional().default(""),
       summary: text(2000).optional().default(""),
@@ -286,6 +287,7 @@ export type ResumeDocument = z.infer<typeof resumeSchema>;
 export const resumeMetaSchema = z
   .object({
     id: z.string().catch("unknown"),
+    draftTitle: z.string().catch(""),
     name: z.string().catch(""),
     template: z.string().catch("sidebar"),
     updatedAt: z.number().catch(0),

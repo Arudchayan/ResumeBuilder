@@ -147,34 +147,3 @@ export function ResumePreview({
     </div>
   );
 }
-
-export function TemplateThumb({
-  accent,
-}: {
-  accent: string;
-}) {
-  return (
-    <div
-      className="aspect-[210/297] w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm"
-      style={{ borderTopColor: accent, borderTopWidth: 4 }}
-    >
-      <div className="flex h-full">
-        <div className="w-[30%] border-r p-2" style={{ background: `linear-gradient(180deg, ${accent}22, #fff)` }}>
-          <div className="mb-2 h-1.5 w-10 rounded bg-slate-300" />
-          <div className="mb-1 h-1 w-full rounded bg-slate-200" />
-          <div className="mb-1 h-1 w-4/5 rounded bg-slate-200" />
-          <div className="mt-3 flex flex-wrap gap-1">
-            <span className="h-2 w-8 rounded-full border bg-slate-50" />
-            <span className="h-2 w-6 rounded-full border bg-slate-50" />
-          </div>
-        </div>
-        <div className="flex-1 space-y-2 p-3">
-          <div className="h-3 w-2/3 rounded" style={{ background: accent }} />
-          <div className="h-1 w-12 rounded-full" style={{ background: accent }} />
-          <div className="h-1.5 w-full rounded bg-slate-200" />
-          <div className="h-1.5 w-5/6 rounded bg-slate-200" />
-        </div>
-      </div>
-    </div>
-  );
-}
