@@ -1,5 +1,7 @@
 export {
   parseResumeData,
+  parseResumeDraft,
+  parseImportedResume,
   parseResumeMeta,
   normalizeTemplateId,
   normalizeThemeId,

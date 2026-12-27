@@ -25,122 +25,6 @@ const isValidHttpUrl = (value: string) => {
   }
 };
 
-const emailField = () =>
-  z
-    .string()
-    .trim()
-    .max(200)
-    .refine(isValidEmail, { message: "Enter a valid email address" })
-    .optional()
-    .default("");
-
-const phoneField = () =>
-  z
-    .string()
-    .trim()
-    .max(100)
-    .refine(isValidPhone, { message: "Enter a valid phone number" })
-    .optional()
-    .default("");
-
-const httpUrlField = (max = 1000) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .refine(isValidHttpUrl, { message: "Enter a valid URL (http/https)" })
-    .optional()
-    .default("");
-
-const linkSchema = z.object({
-  label: z.string().trim().max(200).optional().default(""),
-  url: httpUrlField(),
-});
-
-const jobSectionSchema = z.object({
-  title: z.string().trim().max(200).optional().default(""),
-  bullets: z.array(z.string().max(1000)).max(100).optional().default([]),
-});
-
-const jobSchema = z.object({
-  role: z.string().trim().max(200).optional().default(""),
-  company: z.string().trim().max(200).optional().default(""),
-  location: z.string().trim().max(200).optional().default(""),
-  start: z.string().trim().max(100).optional().default(""),
-  end: z.string().trim().max(100).optional().default(""),
-  sections: z.array(jobSectionSchema).max(20).optional().default([]),
-});
-
-const educationSchema = z.object({
-  degree: z.string().trim().max(200).optional().default(""),
-  school: z.string().trim().max(200).optional().default(""),
-  when: z.string().trim().max(100).optional().default(""),
-});
-
-const certSchema = z.object({
-  title: z.string().trim().max(200).optional().default(""),
-  org: z.string().trim().max(200).optional().default(""),
-  when: z.string().trim().max(100).optional().default(""),
-});
-
-/** Accept string or string[] (legacy exports used arrays). */
-const techField = z.preprocess((val) => {
-  if (Array.isArray(val)) return val.filter((x) => typeof x === "string").join(", ");
-  if (val == null) return "";
-  return val;
-}, z.string().trim().max(300).optional().default(""));
-
-const projectSchema = z
-  .object({
-    title: z.string().trim().max(200).optional().default(""),
-    description: z.string().trim().max(1000).optional().default(""),
-    tech: techField,
-    start: z.string().trim().max(100).optional().default(""),
-    end: z.string().trim().max(100).optional().default(""),
-    when: z.string().trim().max(100).optional(),
-    url: httpUrlField(),
-  })
-  .transform((p) => {
-    // Legacy projects used `when` instead of start/end
-    if ((!p.start && !p.end) && p.when) {
-      const parts = p.when.split(/\s*[—–-]\s*/);
-      return {
-        title: p.title,
-        description: p.description,
-        tech: p.tech,
-        start: parts[0]?.trim() ?? "",
-        end: parts[1]?.trim() ?? "",
-        url: p.url,
-      };
-    }
-    return {
-      title: p.title,
-      description: p.description,
-      tech: p.tech,
-      start: p.start,
-      end: p.end,
-      url: p.url,
-    };
-  });
-
-const languageSchema = z.object({
-  name: z.string().trim().max(100).optional().default(""),
-  level: z.string().trim().max(100).optional().default(""),
-});
-
-const publicationSchema = z.object({
-  title: z.string().trim().max(300).optional().default(""),
-  publisher: z.string().trim().max(200).optional().default(""),
-  when: z.string().trim().max(100).optional().default(""),
-  url: httpUrlField(),
-});
-
-const awardSchema = z.object({
-  title: z.string().trim().max(200).optional().default(""),
-  issuer: z.string().trim().max(200).optional().default(""),
-  when: z.string().trim().max(100).optional().default(""),
-});
-
 const TEMPLATE_IDS = ["ats", "sidebar", "compact"] as const;
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
@@ -186,92 +70,209 @@ const TOP_LEVEL_ARRAY_CAPS: Record<string, number> = {
   awards: 50,
 };
 
-const resumeSchema = z.preprocess(
-  (input) => {
-    if (!input || typeof input !== "object") return input;
-    const data = { ...(input as Record<string, unknown>) };
-    data.template = normalizeTemplateId(data.template);
-    data.theme = normalizeThemeId(data.theme);
-    for (const [key, cap] of Object.entries(TOP_LEVEL_ARRAY_CAPS)) {
-      const arr = data[key];
-      if (Array.isArray(arr) && arr.length > cap) data[key] = arr.slice(0, cap);
-    }
-    if (Array.isArray(data.jobs)) {
-      for (const job of data.jobs) {
-        if (!job || typeof job !== "object") continue;
-        const jobRecord = job as Record<string, unknown>;
-        const rawSections = jobRecord.sections;
-        if (!Array.isArray(rawSections)) continue;
-        let sections: unknown[] = rawSections;
-        if (sections.length > 20) {
-          sections = sections.slice(0, 20);
-          jobRecord.sections = sections;
-        }
-        for (const section of sections) {
-          if (!section || typeof section !== "object") continue;
-          const bullets = (section as Record<string, unknown>).bullets;
-          if (Array.isArray(bullets) && bullets.length > 100) {
-            (section as Record<string, unknown>).bullets = bullets.slice(0, 100);
+// Drafts can contain partially typed contact details and long pasted text.
+// Validate structure and image sources on both paths. Only finalized documents
+// require publishable field lengths and contact formats.
+function makeResumeSchema(draft: boolean) {
+  const text = (limit: number) => draft ? z.string() : z.string().trim().max(limit);
+  const emailField = () =>
+    text(200)
+      .refine((value) => draft || isValidEmail(value), { message: "Enter a valid email address" })
+      .optional()
+      .default("");
+
+  const phoneField = () =>
+    text(100)
+      .refine((value) => draft || isValidPhone(value), { message: "Enter a valid phone number" })
+      .optional()
+      .default("");
+
+  const httpUrlField = (max = 1000) =>
+    text(max)
+      .refine((value) => draft || isValidHttpUrl(value), { message: "Enter a valid URL (http/https)" })
+      .optional()
+      .default("");
+
+  const linkSchema = z.object({
+    label: text(200).optional().default(""),
+    url: httpUrlField(),
+  });
+
+  const jobSectionSchema = z.object({
+    title: text(200).optional().default(""),
+    bullets: z.array(draft ? z.string() : z.string().max(1000)).max(draft ? 1000 : 100).optional().default([]),
+  });
+
+  const jobSchema = z.object({
+    role: text(200).optional().default(""),
+    company: text(200).optional().default(""),
+    location: text(200).optional().default(""),
+    start: text(100).optional().default(""),
+    end: text(100).optional().default(""),
+    sections: z.array(jobSectionSchema).max(20).optional().default([]),
+  });
+
+  const educationSchema = z.object({
+    degree: text(200).optional().default(""),
+    school: text(200).optional().default(""),
+    when: text(100).optional().default(""),
+  });
+
+  const certSchema = z.object({
+    title: text(200).optional().default(""),
+    org: text(200).optional().default(""),
+    when: text(100).optional().default(""),
+  });
+
+  /** Accept string or string[] (legacy exports used arrays). */
+  const techField = z.preprocess((val) => {
+    if (Array.isArray(val)) return val.filter((x) => typeof x === "string").join(", ");
+    if (val == null) return "";
+    return val;
+  }, text(300).optional().default(""));
+
+  const projectSchema = z
+    .object({
+      title: text(200).optional().default(""),
+      description: text(1000).optional().default(""),
+      tech: techField,
+      start: text(100).optional().default(""),
+      end: text(100).optional().default(""),
+      when: text(100).optional(),
+      url: httpUrlField(),
+    })
+    .transform((p) => {
+      // Legacy projects used `when` instead of start/end
+      if ((!p.start && !p.end) && p.when) {
+        const parts = p.when.split(/\s*[—–-]\s*/);
+        return {
+          title: p.title,
+          description: p.description,
+          tech: p.tech,
+          start: parts[0]?.trim() ?? "",
+          end: parts[1]?.trim() ?? "",
+          url: p.url,
+        };
+      }
+      return {
+        title: p.title,
+        description: p.description,
+        tech: p.tech,
+        start: p.start,
+        end: p.end,
+        url: p.url,
+      };
+    });
+
+  const languageSchema = z.object({
+    name: text(100).optional().default(""),
+    level: text(100).optional().default(""),
+  });
+
+  const publicationSchema = z.object({
+    title: text(300).optional().default(""),
+    publisher: text(200).optional().default(""),
+    when: text(100).optional().default(""),
+    url: httpUrlField(),
+  });
+
+  const awardSchema = z.object({
+    title: text(200).optional().default(""),
+    issuer: text(200).optional().default(""),
+    when: text(100).optional().default(""),
+  });
+
+  return z.preprocess(
+    (input) => {
+      if (!input || typeof input !== "object" || Array.isArray(input)) return input;
+      const data = { ...(input as Record<string, unknown>) };
+      data.template = normalizeTemplateId(data.template);
+      data.theme = normalizeThemeId(data.theme);
+      if (draft) return data;
+      for (const [key, cap] of Object.entries(TOP_LEVEL_ARRAY_CAPS)) {
+        const arr = data[key];
+        if (Array.isArray(arr) && arr.length > cap) data[key] = arr.slice(0, cap);
+      }
+      if (Array.isArray(data.jobs)) {
+        for (const job of data.jobs) {
+          if (!job || typeof job !== "object") continue;
+          const jobRecord = job as Record<string, unknown>;
+          const rawSections = jobRecord.sections;
+          if (!Array.isArray(rawSections)) continue;
+          let sections: unknown[] = rawSections;
+          if (sections.length > 20) {
+            sections = sections.slice(0, 20);
+            jobRecord.sections = sections;
+          }
+          for (const section of sections) {
+            if (!section || typeof section !== "object") continue;
+            const bullets = (section as Record<string, unknown>).bullets;
+            if (Array.isArray(bullets) && bullets.length > 100) {
+              (section as Record<string, unknown>).bullets = bullets.slice(0, 100);
+            }
           }
         }
       }
-    }
-    if (!data.id) data.id = "";
-    return data;
-  },
-  z.object({
-    id: z.string().optional().default(""),
-    name: z.string().trim().max(200).optional().default(""),
-    headline: z.string().trim().max(200).optional().default(""),
-    summary: z.string().trim().max(2000).optional().default(""),
-    contact: z
-      .object({
-        location: z.string().trim().max(200).optional().default(""),
-        phone: phoneField(),
-        email: emailField(),
-      })
-      .optional()
-      .default({ location: "", phone: "", email: "" }),
-    links: z.array(linkSchema).max(50).optional().default([]),
-    skills: z.array(z.string().trim().max(100)).max(100).optional().default([]),
-    jobs: z.array(jobSchema).max(50).optional().default([]),
-    projects: z.array(projectSchema).max(50).optional().default([]),
-    certs: z.array(certSchema).max(50).optional().default([]),
-    edus: z.array(educationSchema).max(20).optional().default([]),
-    languages: z.array(languageSchema).max(30).optional().default([]),
-    publications: z.array(publicationSchema).max(50).optional().default([]),
-    awards: z.array(awardSchema).max(50).optional().default([]),
-    photo: z
-      .object({
-        enabled: z.boolean().optional().default(false),
-        url: httpUrlField(2000),
-        dataUrl: z
-          .string()
-          .max(7_000_000)
-          .refine(
-            (v) => {
-              if (!v) return true;
-              if (v.startsWith("https://")) return true;
-              return /^data:image\/[a-z0-9.+-]+;base64,/i.test(v);
-            },
-            { message: "Photo must be an https URL or an image data URL under ~7MB" },
-          )
-          .optional()
-          .default(""),
-      })
-      .optional()
-      .default({ enabled: false, url: "", dataUrl: "" }),
-    sectionVisibility: z
-      .record(z.string().max(64), z.boolean())
-      .refine((v) => Object.keys(v).length <= 64, { message: "Too many section overrides" })
-      .optional()
-      .default({}),
-    sectionOrder: z.array(z.string().max(64)).max(64).nullable().optional().default(null),
-    theme: z.enum(THEME_IDS).optional().default("teal"),
-    template: z.enum(TEMPLATE_IDS).optional().default("sidebar"),
-    updatedAt: z.number().optional().default(0),
-  }),
-);
+      if (!data.id) data.id = "";
+      return data;
+    },
+    z.object({
+      id: z.string().optional().default(""),
+      name: text(200).optional().default(""),
+      headline: text(200).optional().default(""),
+      summary: text(2000).optional().default(""),
+      contact: z
+        .object({
+          location: text(200).optional().default(""),
+          phone: phoneField(),
+          email: emailField(),
+        })
+        .optional()
+        .default({ location: "", phone: "", email: "" }),
+      links: z.array(linkSchema).max(50).optional().default([]),
+      skills: z.array(text(100)).max(draft ? 1000 : 100).optional().default([]),
+      jobs: z.array(jobSchema).max(50).optional().default([]),
+      projects: z.array(projectSchema).max(50).optional().default([]),
+      certs: z.array(certSchema).max(50).optional().default([]),
+      edus: z.array(educationSchema).max(20).optional().default([]),
+      languages: z.array(languageSchema).max(30).optional().default([]),
+      publications: z.array(publicationSchema).max(50).optional().default([]),
+      awards: z.array(awardSchema).max(50).optional().default([]),
+      photo: z
+        .object({
+          enabled: z.boolean().optional().default(false),
+          url: httpUrlField(2000),
+          dataUrl: z
+            .string()
+            .max(7_100_000)
+            .refine(
+              (v) => {
+                if (!v) return true;
+                if (v.startsWith("https://")) return true;
+                return /^data:image\/[a-z0-9.+-]+;base64,/i.test(v);
+              },
+              { message: "Photo must be an https URL or an image data URL under ~7MB" },
+            )
+            .optional()
+            .default(""),
+        })
+        .optional()
+        .default({ enabled: false, url: "", dataUrl: "" }),
+      sectionVisibility: z
+        .record(z.string().max(64), z.boolean())
+        .refine((v) => Object.keys(v).length <= 64, { message: "Too many section overrides" })
+        .optional()
+        .default({}),
+      sectionOrder: z.array(z.string().max(64)).max(64).nullable().optional().default(null),
+      theme: z.enum(THEME_IDS).optional().default("teal"),
+      template: z.enum(TEMPLATE_IDS).optional().default("sidebar"),
+      updatedAt: z.number().optional().default(0),
+    }),
+  );
+}
+
+const resumeSchema = makeResumeSchema(false);
+const draftSchema = makeResumeSchema(true);
 
 export type ResumeDocument = z.infer<typeof resumeSchema>;
 
@@ -296,4 +297,25 @@ export function parseResumeMeta(row: unknown) {
 
 export function parseResumeData(data: unknown): ResumeDocument {
   return resumeSchema.parse(data);
+}
+
+export function parseResumeDraft(data: unknown): ResumeDocument {
+  return draftSchema.parse(data);
+}
+
+/** Keep remote image addresses editable without contacting hosts on import. */
+export function parseImportedResume(input: unknown): ResumeDocument {
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      !["name", "contact", "jobs", "skills", "summary", "edus", "projects", "headline"]
+        .some((key) => Object.hasOwn(input, key))) {
+    throw new Error("Choose a resume JSON backup.");
+  }
+  const data = input as Record<string, unknown>;
+  const doc = data.backupFormat === "resume-forge-draft-v1"
+    ? parseResumeDraft(data)
+    : parseResumeData(data);
+  if (doc.photo.enabled && !doc.photo.dataUrl.startsWith("data:image/")) {
+    doc.photo.enabled = false;
+  }
+  return doc;
 }

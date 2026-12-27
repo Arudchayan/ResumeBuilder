@@ -1,9 +1,9 @@
 import {
   blankResume,
-  parseResumeData,
+  parseResumeDraft,
+  parseImportedResume,
   parseResumeMeta,
   normalizeTemplateId,
-  normalizeThemeId,
   type ResumeDocument,
 } from "@resume/core";
 
@@ -39,9 +39,18 @@ function openDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE, { keyPath: "id" });
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    let blocked = false;
+    req.onsuccess = () => {
+      const db = req.result;
+      if (blocked) return db.close();
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     req.onerror = () => reject(req.error ?? new Error("IndexedDB open failed"));
-    req.onblocked = () => reject(new Error("IndexedDB upgrade blocked by another tab"));
+    req.onblocked = () => {
+      blocked = true;
+      reject(new Error("IndexedDB upgrade blocked by another tab"));
+    };
   });
 }
 
@@ -54,56 +63,22 @@ export async function migrateLegacyDraft(): Promise<ResumeDocument | null> {
     localStorage.setItem(MIGRATED_FLAG, "1");
     return null;
   }
-  let parsed: Record<string, unknown>;
+  let doc: ResumeDocument;
   try {
-    parsed = JSON.parse(raw) as Record<string, unknown>;
+    doc = parseImportedResume(JSON.parse(raw));
   } catch {
-    // Not JSON at all: quarantine the raw text so it is never retried,
-    // then flag as migrated so boot does not hit this every time.
-    try {
-      try {
-        localStorage.setItem(QUARANTINE_KEY, raw);
-      } catch {
-        localStorage.setItem(QUARANTINE_KEY, raw.slice(0, 100_000));
-      }
-      localStorage.removeItem(LEGACY_KEY);
-    } catch {
-      // storage itself is broken; nothing more we can preserve
-    }
+    // Remove the original only after a complete recovery copy exists.
+    localStorage.setItem(QUARANTINE_KEY, raw);
+    localStorage.removeItem(LEGACY_KEY);
     localStorage.setItem(MIGRATED_FLAG, "1");
     return null;
   }
-  try {
-    delete parsed._savedAt;
-    parsed.template = normalizeTemplateId(parsed.template);
-    parsed.theme = normalizeThemeId(parsed.theme);
-    if (!parsed.id) parsed.id = newId("legacy");
-    const doc = parseResumeData(parsed);
-    const storage = new IndexedDbStorage();
-    await storage.save(doc);
-    try {
-      localStorage.removeItem(LEGACY_KEY);
-    } catch {
-      // non-fatal: the migrated flag below prevents re-migration
-    }
-    localStorage.setItem(MIGRATED_FLAG, "1");
-    return doc;
-  } catch {
-    // Parseable JSON but invalid as a resume: quarantine for inspection,
-    // remove the legacy key, and flag so boot moves on.
-    try {
-      try {
-        localStorage.setItem(QUARANTINE_KEY, raw);
-      } catch {
-        localStorage.setItem(QUARANTINE_KEY, raw.slice(0, 100_000));
-      }
-      localStorage.removeItem(LEGACY_KEY);
-    } catch {
-      // storage itself is broken; nothing more we can preserve
-    }
-    localStorage.setItem(MIGRATED_FLAG, "1");
-    return null;
-  }
+  // Storage failure is retryable. Never quarantine a valid draft on quota errors.
+  doc.id = newId("legacy");
+  await new IndexedDbStorage().save(doc);
+  localStorage.removeItem(LEGACY_KEY);
+  localStorage.setItem(MIGRATED_FLAG, "1");
+  return doc;
 }
 
 export type ResumeMeta = {
@@ -113,16 +88,29 @@ export type ResumeMeta = {
   updatedAt: number;
 };
 
+export class DraftConflict extends Error {
+  constructor() {
+    super("Another tab changed this draft. Refresh the library to see the latest version.");
+  }
+}
+
 export class IndexedDbStorage {
+  // Revisions are separate from undoable document timestamps.
+  private revisions = new Map<string, number>();
+
   async load(id: string): Promise<ResumeDocument | null> {
     const db = await openDb();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, "readonly");
+      db.close(); // Pending transactions finish before the connection closes.
+      tx.onabort = () => reject(tx.error ?? new Error("Load aborted"));
       const req = tx.objectStore(STORE).get(id);
       req.onsuccess = () => {
         const value = req.result;
         try {
-          resolve(value ? parseResumeData(value) : null);
+          const doc = value ? parseResumeDraft(value) : null;
+          if (doc) this.revisions.set(id, doc.updatedAt);
+          resolve(doc);
         } catch (err) {
           reject(err);
         }
@@ -133,22 +121,51 @@ export class IndexedDbStorage {
 
   async save(doc: ResumeDocument): Promise<void> {
     const db = await openDb();
-    const toSave = { ...doc, updatedAt: Date.now() };
+    const expected = this.revisions.get(doc.id);
+    const updatedAt = Math.max(Date.now(), (expected ?? 0) + 1);
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).put(toSave);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
+      db.close();
+      const store = tx.objectStore(STORE);
+      // Check and write in one transaction so two tabs cannot race each other.
+      const read = store.get(doc.id);
+      read.onsuccess = () => {
+        const current = read.result;
+        if (current ? (current.updatedAt ?? 0) !== expected : expected !== undefined) {
+          reject(new DraftConflict());
+          tx.abort();
+          return;
+        }
+        store.put({ ...doc, updatedAt });
+      };
+      tx.onabort = () => reject(tx.error ?? new Error("Save aborted"));
+      tx.oncomplete = () => {
+        this.revisions.set(doc.id, updatedAt);
+        resolve();
+      };
     });
   }
 
-  async delete(id: string): Promise<void> {
+  async delete(id: string, expected?: number): Promise<void> {
     const db = await openDb();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
+      db.close();
+      const store = tx.objectStore(STORE);
+      const read = store.get(id);
+      read.onsuccess = () => {
+        if (read.result && expected !== undefined && (read.result.updatedAt ?? 0) !== expected) {
+          reject(new DraftConflict());
+          tx.abort();
+          return;
+        }
+        store.delete(id);
+      };
+      tx.onabort = () => reject(tx.error ?? new Error("Deletion aborted"));
+      tx.oncomplete = () => {
+        this.revisions.delete(id);
+        resolve();
+      };
     });
   }
 
@@ -156,6 +173,8 @@ export class IndexedDbStorage {
     const db = await openDb();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, "readonly");
+      db.close();
+      tx.onabort = () => reject(tx.error ?? new Error("Listing aborted"));
       const req = tx.objectStore(STORE).getAll();
       req.onsuccess = () => {
         const rows = (req.result as unknown[]) ?? [];
