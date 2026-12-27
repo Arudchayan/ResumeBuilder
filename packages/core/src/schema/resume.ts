@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { getDefaultSectionOrder } from "./sections.js";
+
+const knownSections = new Set(getDefaultSectionOrder());
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const phonePattern = /^[+()0-9\s.-]{5,}$/;
@@ -190,7 +193,15 @@ function makeResumeSchema(draft: boolean, listLimit = DRAFT_LIST_LIMIT) {
       const data = { ...(input as Record<string, unknown>) };
       data.template = normalizeTemplateId(data.template);
       data.theme = normalizeThemeId(data.theme);
-      if (draft) return data;
+      if (draft) {
+        const flags = data.sectionVisibility;
+        if (flags && typeof flags === "object" && !Array.isArray(flags)) {
+          data.sectionVisibility = Object.fromEntries(
+            Object.entries(flags).filter(([key]) => knownSections.has(key)),
+          );
+        }
+        return data;
+      }
       for (const [key, cap] of Object.entries(TOP_LEVEL_ARRAY_CAPS)) {
         const arr = data[key];
         if (Array.isArray(arr) && arr.length > cap) data[key] = arr.slice(0, cap);

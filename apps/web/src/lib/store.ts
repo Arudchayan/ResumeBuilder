@@ -72,16 +72,9 @@ function quotaMessage(err: unknown): string {
 
 /** Map a command to its typing-coalescing key, or null when it must push history. */
 function typingKey(cmd: ResumeCommand): string | null {
-  switch (cmd.type) {
-    case "setField":
-      return `set:${cmd.path}`;
-    case "updateArrayItem":
-      return `arr:${cmd.key}:${cmd.index}`;
-    case "setPhoto":
-      return "photo";
-    default:
-      return null;
-  }
+  if (cmd.type !== "setField" || typeof cmd.value !== "string") return null;
+  if (["template", "theme", "photo.dataUrl"].includes(cmd.path)) return null;
+  return cmd.path;
 }
 
 let lastTyping: { key: string; at: number } | null = null;
@@ -427,8 +420,13 @@ export const useAppStore = create<AppState>((set, get) => {
 
     exportJson() {
       const doc = get().history.present;
-      const json = JSON.stringify({ ...doc, backupFormat: "resume-forge-draft-v1" }, null, 2);
-      downloadBlob(new Blob([json], { type: "application/json" }), sanitizeFilename(doc.name));
+      const json = JSON.stringify({ ...doc, backupFormat: "resume-forge-draft-v1" });
+      const file = new Blob([json], { type: "application/json" });
+      if (file.size > MAX_IMPORT_BYTES || doc.skills.length > DRAFT_LIST_LIMIT ||
+          doc.jobs.some(job => job.sections.some(section => section.bullets.length > DRAFT_LIST_LIMIT))) {
+        toast.warning("Full JSON downloaded for recovery. This file exceeds import limits. Reduce it to 10 MB, 1,000 skills and 1,000 bullets per role focus before importing.", { duration: 12000 });
+      }
+      downloadBlob(file, sanitizeFilename(doc.name));
     },
   };
 });

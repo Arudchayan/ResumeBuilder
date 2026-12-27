@@ -78,3 +78,10 @@ it("restores unfinished contact fields in a draft backup while retaining structu
   expect(parseImportedResume(data).contact.email).toBe("a@");
   expect(() => parseImportedResume({ ...data, contact: 1 })).toThrow();
 });
+
+it("unknown visibility overrides cannot prevent edited drafts from reopening", () => {
+  const sectionVisibility = Object.fromEntries(Array.from({ length: 64 }, (_, i) => ["old" + i, false]));
+  const doc = parseImportedResume({ name: "Ada", sectionVisibility });
+  const edited = applyCommand(doc, { type: "setField", path: "sectionVisibility.identity", value: false });
+  expect(parseImportedResume(edited).sectionVisibility).toEqual({ identity: false });
+});

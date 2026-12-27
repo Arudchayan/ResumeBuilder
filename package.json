@@ -22,7 +22,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "devDependencies": {
     "vitest": "^5.0.0"

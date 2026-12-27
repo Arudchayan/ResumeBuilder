@@ -44,6 +44,7 @@ test("role filter affects output only, Word downloads and full JSON survives", a
   const backup = page.waitForEvent("download");
   await page.getByText("Back up JSON").click();
   expect(JSON.parse(await readFile(await (await backup).path(), "utf8")).jobs).toHaveLength(4);
+  await page.getByRole("button", { name: "Export", exact: true }).click();
   const word = page.waitForEvent("download");
   await page.getByText("Download Word").click();
   const file = await word;
@@ -93,4 +94,16 @@ test("a tailored copy has a private library title and keeps the applicant name",
   await page.locator(".brand-lockup").click();
   await expect(page.getByRole("button", { name: "Open Transit application" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Maya Chen" })).toBeVisible();
+});
+
+test("keyboard access to exports and return to library", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: /Start blank/ }).first().press("Enter");
+  const open = page.getByRole("button", { name: "Export", exact: true });
+  await open.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+  await page.getByRole("button", { name: "Back to library" }).press("Enter");
+  await expect(page.getByRole("searchbox")).toBeVisible();
 });

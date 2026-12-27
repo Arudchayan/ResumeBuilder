@@ -58,3 +58,13 @@ it("retains session drafts without claiming persistent storage when IndexedDB is
   expect(state().resumes[0]?.title).toBe("Lin");
   expect(state().lastSaved).toBeNull();
 });
+
+it("undoing a skill removal preserves the previous addition", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(IndexedDbStorage.prototype, "save").mockResolvedValue();
+  state().apply({ type: "setField", path: "skills", value: ["UX", "SQL"] });
+  state().apply({ type: "setField", path: "skills", value: ["SQL"] });
+  state().undo();
+  expect(state().history.present.skills).toEqual(["UX", "SQL"]);
+  await state().saveNow();
+});
