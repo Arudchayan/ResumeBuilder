@@ -1,0 +1,95 @@
+.workspace-page {
+  background: #f8f6f0;
+  color: #182e33;
+}
+.workspace-header { background: #fffefa; box-shadow: none; }
+.workspace-header-inner {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding-block: .55rem;
+  min-height: 68px;
+}
+.workspace-status { grid-column: auto; grid-row: auto; margin: 0; display: flex; }
+.workspace-actions .action-export { background: #075c55; color: white; min-width: auto; }
+.workspace-page .brand-title { font: bold 1.25rem Georgia, serif; letter-spacing: -.04em; }
+.workspace-page .brand-lockup svg { flex-shrink: 0; }
+.workspace-page .brand-context { max-width: 32vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-page .panel-title { font: 1.5rem Georgia, serif; letter-spacing: -.035em; }
+.workspace-page .eyebrow { color: #075c55; }
+.workspace-sidebar, .workspace-editor, .workspace-preview {
+  border-radius: 14px;
+  background: white;
+  box-shadow: 0 3px 8px #182e3306;
+}
+.workspace-sidebar { overflow-y: auto; padding: .85rem; }
+.workspace-editor { display: flex; flex-direction: column; }
+.workspace-editor:focus { outline: none; }
+.workspace-editor:focus-visible { outline: 2px solid #075c55; }
+.editor-scroll { min-height: 0; max-height: none; }
+.section-editor-heading h2 { display: none; }
+.workspace-sidebar .toc-list { max-height: none; display: grid; gap: .15rem; overflow: visible; }
+.workspace-sidebar .toc-item { gap: 0; border-radius: 7px; }
+.workspace-sidebar .toc-grip, .workspace-sidebar .toc-visibility {
+  display: inline-grid;
+  color: #496066;
+  cursor: pointer;
+  width: 28px;
+  height: 36px;
+}
+.workspace-sidebar .toc-grip:disabled { opacity: .35; cursor: default; }
+.workspace-sidebar .toc-required { display: none; }
+.workspace-sidebar .toc-select { font-size: .83rem; padding-inline: .3rem; }
+.workspace-sidebar .toc-label { white-space: normal; }
+.workspace-sidebar .sidebar-settings { display: grid; }
+.workspace-preview { overflow: hidden; }
+.preview-stage, .preview-stage.is-inspecting {
+  background: radial-gradient(#c7cfca .7px, transparent .9px) 0 0 / 13px 13px, #e8ede9;
+  min-height: 0;
+  padding: 20px;
+}
+.preview-stage .sheet { box-shadow: 0 6px 24px #182e3321; }
+.page-metrics-bar { padding: 0 1rem .65rem; }
+.layout-options summary {
+  cursor: pointer;
+  padding: .75rem 1.15rem;
+  border-top: 1px solid #dde5e1;
+  color: #075c55;
+  font-size: .85rem;
+  font-weight: 650;
+}
+.export-options, .review-list { display: grid; gap: .65rem; }
+.export-options p { margin-bottom: .5rem; font-size: .83rem; }
+.review-list { padding: 1rem; background: #fff5da; color: #473715; border-radius: 12px; }
+.review-list button { text-align: left; text-decoration: underline; text-underline-offset: .2em; }
+.photo-permission { display: block; font-size: .875rem; padding: 1em 0; }
+@media (min-width: 981px) {
+  .workspace-body { width: min(1680px, 100% - 2rem); padding-top: 1rem; }
+  .workspace-layout { grid-template-columns: clamp(225px, 19vw, 270px) clamp(320px, 30vw, 455px) minmax(0, 1fr); gap: .8rem; }
+  .workspace-sidebar, .workspace-editor { top: 84px; max-height: calc(100dvh - 100px); }
+}
+@media (max-width: 980px) {
+  .mobile-pane-switcher { grid-template-columns: repeat(3, 1fr); top: 0; }
+  .workspace-header { position: static; }
+  .workspace-sidebar .workspace-sidebar-head { display: flex; }
+  .workspace-sidebar .toc-item { width: 100%; }
+  .workspace-sidebar .toc-select { flex: 1; justify-content: start; }
+  .workspace-sidebar .toc-grip, .workspace-sidebar .toc-visibility { width: 42px; height: 44px; }
+  .workspace-page #main { scroll-margin-top: 4rem; }
+}
+@media (max-width: 700px) {
+  .workspace-header-inner { grid-template-columns: minmax(0,1fr) auto; gap: .3rem; padding-inline: .5rem; }
+  .workspace-status { grid-column: 1 / -1; grid-row: 2; font-size: .75rem; }
+  .workspace-page .brand-title { font-size: 1rem; }
+  .workspace-page .brand-context { display: none; }
+  .workspace-page .brand-lockup { gap: .35rem; }
+  .workspace-page .brand-lockup svg { width: 26px; }
+  .workspace-actions button { padding: .45rem; min-width: 32px; }
+  .workspace-actions .action-export svg { display: none; }
+  .preview-panel-head .section-state { white-space: normal; }
+  .workspace-editor .field-control { font-size: 1rem; }
+}
+@media print {
+  .layout-options, dialog, [data-sonner-toaster], .skip-to-content { display: none !important; }
+  .workspace-page, #root, body { background: white; min-height: 0; }
+  .workspace-preview { border-radius: 0; }
+  .preview-stage .sheet { min-height: 0 !important; width: 100% !important; }
+}

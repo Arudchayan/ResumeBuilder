@@ -70,13 +70,13 @@ export function SectionEditor({ doc, sectionId, apply }: Props) {
           <div className="field-stack">
             <Field
               label="Full name"
-              placeholder="e.g. Arudchayan Pirabaharan"
+              placeholder="e.g. Sam Rivera"
               value={doc.name}
               onChange={(event) => apply({ type: "setField", path: "name", value: event.target.value })}
             />
             <Field
               label="Professional headline"
-              placeholder="e.g. Software Engineer · Product-minded builder"
+              placeholder="e.g. Product designer · Accessibility"
               value={doc.headline}
               onChange={(event) => apply({ type: "setField", path: "headline", value: event.target.value })}
             />
@@ -106,7 +106,7 @@ export function SectionEditor({ doc, sectionId, apply }: Props) {
           </label>
           <div className="field-stack">
             <Field
-              label="Photo URL"
+              label="Photo URL (HTTPS)"
               placeholder="https://…"
               value={doc.photo.url}
               onChange={(event) => apply({ type: "setField", path: "photo.url", value: event.target.value })}
