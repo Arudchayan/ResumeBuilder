@@ -41,6 +41,15 @@ function isValidIndex(arr: unknown[], index: number) {
 // object, so an earlier undo snapshot never observes a later edit.
 function setField(draft: ResumeDocument, path: string, value: unknown): boolean {
   switch (path) {
+    case "draftTitle":
+      if (typeof value !== "string" || value.length > 120 || draft.draftTitle === value) return false;
+      draft.draftTitle = value;
+      return true;
+    case "photo.dataUrl":
+      // Non-empty photos must go through the validated upload command.
+      if (value !== "" || !draft.photo.dataUrl) return false;
+      draft.photo = { ...draft.photo, dataUrl: "" };
+      return true;
     case "name":
     case "headline":
     case "summary":
@@ -119,6 +128,10 @@ export function applyCommand(doc: ResumeDocument, command: ResumeCommand): Resum
       const incoming = command.document as unknown as Record<string, unknown>;
       const target = draft as unknown as Record<string, unknown>;
       for (const [key, value] of Object.entries(incoming)) {
+        if (key === "draftTitle") {
+          if (setField(draft, key, value)) mutated = true;
+          continue;
+        }
         if (key === "updatedAt" || key === "id" || !Object.hasOwn(doc, key)) continue;
         if (isDeepEqual(target[key], value)) continue;
         target[key] = structuredClone(value);
