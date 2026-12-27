@@ -32,6 +32,6 @@ Total 20/100 measures these selected acceptance checks, not a market percentile.
 | Delivery | 5 | 15 | Frozen install, production build, workspace typecheck and root tests pass. |
 | Total | 20 | 100 | All 20 defined checks passed locally. |
 
-The integrated build measured 128.83 kB initial JS gzip with a separate 106.20 kB Word chunk. The initial run of the integrated suite passed 46 unit tests and 13 Chromium scenarios. The command benchmark in packages/core/src/__tests__/typingBenchmark.ts measures the median of 15 batches of 50 contact changes with a 4 MB photo string. In the same workspace it fell from 220.350 ms to 0.036 ms. It excludes browser rendering, React and storage.
+The integrated build measured 128.88 kB initial JS gzip with a separate 106.20 kB Word chunk. The initial run of the integrated suite passed 46 unit tests and 13 Chromium scenarios. The command benchmark in packages/core/src/__tests__/typingBenchmark.ts measures the median of 15 batches of 50 contact changes with a 4 MB photo string. In the same workspace it fell from 220.350 ms to 0.036 ms. It excludes browser rendering, React and storage.
 
 This score covers the listed acceptance checks only. Browser tests use Chromium with desktop and narrow viewports. They do not establish cross-browser parity, physical printer behavior, assistive technology conformance or exact pagination in desktop Word. Review final page breaks in the print dialog. The suite inspects Word XML and includes no live recruiting-system certification.

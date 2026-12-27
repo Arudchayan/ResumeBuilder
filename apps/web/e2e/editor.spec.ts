@@ -107,3 +107,29 @@ test("keyboard access to exports and return to library", async ({ page }) => {
   await page.getByRole("button", { name: "Back to library" }).press("Enter");
   await expect(page.getByRole("searchbox")).toBeVisible();
 });
+
+test("a delayed portrait cannot follow the applicant into another draft", async ({ page }) => {
+  await page.addInitScript(() => {
+    FileReader.prototype.readAsDataURL = function () {
+      Object.defineProperty(this, "result", { value: "data:image/png;base64,AA==" });
+      window.addEventListener("finish-portrait", () => this.dispatchEvent(new ProgressEvent("load")), { once: true });
+    };
+  });
+  await page.goto("./");
+  const blank = page.getByRole("button", { name: /Start blank with Classic/ });
+  await blank.click();
+  await page.getByRole("button", { name: "Photo", exact: true }).click();
+  await page.getByLabel("Upload resume photo").setInputFiles({
+    name: "portrait.png", mimeType: "image/png", buffer: Buffer.from([0]),
+  });
+  await page.getByRole("button", { name: "Back to library" }).click();
+  await blank.click();
+  await page.getByLabel("Full name").fill("Sam Rivera");
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-portrait")));
+  await page.getByRole("button", { name: "Hide Identity" }).click();
+  await expect(page.locator(".workspace-preview img")).toHaveCount(0);
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const download = page.waitForEvent("download");
+  await page.getByText("Download Word").click();
+  expect((await download).suggestedFilename()).toBe("resume.docx");
+});

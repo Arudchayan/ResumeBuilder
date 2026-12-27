@@ -272,7 +272,7 @@ export function EditorPage() {
   const runExport = async (kind: "pdf" | "docx") => {
     setExporting(kind);
     try {
-      const filename = sanitizeFilename(doc.name, "");
+      const filename = sanitizeFilename(output.sectionVisibility.identity === false ? "" : doc.name, "");
       if (kind === "pdf") {
         setExportOpen(false);
         await document.fonts.ready;
