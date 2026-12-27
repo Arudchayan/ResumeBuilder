@@ -1,123 +1,171 @@
-import { useEffect } from "react";
-import { TEMPLATES, TemplateThumb } from "@resume/templates";
-import type { TemplateId } from "@resume/core";
+import { useEffect, useRef, useState } from "react";
+import { documentToIr, ResumePreview, TEMPLATES } from "@resume/templates";
+import { sampleResume, type TemplateId } from "@resume/core";
 import { Button } from "@resume/ui";
+import { ArrowUpRight, Copy, FileText, HardDrive, Search, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { BrandMark } from "../components/Brand";
 import { useAppStore } from "../lib/store";
 
-export function GalleryPage() {
+const descriptions: Record<TemplateId, string> = {
+  sidebar: "Keep skills and contact details beside your work history.",
+  ats: "A simple reading order for job application portals.",
+  compact: "Tighter spacing for a longer list of roles and projects.",
+};
+
+const example = sampleResume();
+const templates = TEMPLATES.map((template) => ({
+  ...template,
+  ir: documentToIr({ ...example, template: template.id }),
+}));
+
+function TemplateCard({ template }: { template: (typeof templates)[number] }) {
   const startBlank = useAppStore((s) => s.startBlank);
   const startSample = useAppStore((s) => s.startSample);
-  const setModal = useAppStore((s) => s.setModal);
-  const importJsonFile = useAppStore((s) => s.importJsonFile);
+  const host = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(0.36);
+
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setZoom(entry.contentRect.width / (210 * 96 / 25.4));
+    });
+    observer.observe(host.current!);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <li className="template-card" data-layout={template.id}>
+      <div className="template-art" inert aria-hidden="true">
+        <div className="template-paper" ref={host}>
+          <ResumePreview ir={template.ir} zoom={zoom} showPageGuides={false} />
+        </div>
+      </div>
+      <div className="template-info">
+        <h3>{template.name}</h3>
+        <p>{descriptions[template.id]}</p>
+        <div className="template-actions">
+          <Button aria-label={`Start blank with ${template.name}`} onClick={() => void startBlank(template.id)}>
+            Start blank <ArrowUpRight size={16} aria-hidden="true" />
+          </Button>
+          <Button variant="secondary" aria-label={`Load sample with ${template.name}`} onClick={() => void startSample(template.id)}>
+            Load sample
+          </Button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function Library() {
   const resumes = useAppStore((s) => s.resumes);
   const refreshLibrary = useAppStore((s) => s.refreshLibrary);
   const openResume = useAppStore((s) => s.openResume);
   const duplicateResume = useAppStore((s) => s.duplicateResume);
   const deleteResume = useAppStore((s) => s.deleteResume);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     void refreshLibrary();
   }, [refreshLibrary]);
 
+  if (!resumes.length) return null;
+  const matches = resumes.filter((r) => r.title.toLowerCase().includes(query.trim().toLowerCase()));
+  return (
+    <section aria-labelledby="library-title" className="library">
+      <div className="library-head">
+        <h2 id="library-title">Your resumes</h2>
+        <label>
+          <Search size={16} aria-hidden="true" />
+          <input type="search" aria-label="Search your resumes" placeholder="Search by name" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+      </div>
+      {!matches.length && <p role="status">No matching resumes. Try another name.</p>}
+      <ul>
+        {matches.map((r) => (
+          <li key={r.id}>
+            <button className="draft" onClick={() => void openResume(r.id)} aria-label={`Open ${r.title}`}>
+              <FileText size={22} aria-hidden="true" />
+              <span>
+                <strong>{r.title}</strong>
+                <small>{TEMPLATES.find((t) => t.id === r.template)?.name} · {new Date(r.updatedAt).toLocaleString()}</small>
+              </span>
+            </button>
+            <Button variant="ghost" aria-label={`Duplicate ${r.title}`} title="Duplicate" onClick={() => void duplicateResume(r.id)}>
+              <Copy size={17} aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              aria-label={`Delete ${r.title}`}
+              title="Delete"
+              onClick={() => {
+                if (window.confirm(`Permanently delete “${r.title}” from this browser?`)) void deleteResume(r.id);
+              }}
+            >
+              <Trash2 size={17} aria-hidden="true" />
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function GalleryPage() {
+  const setModal = useAppStore((s) => s.setModal);
+  const importJsonFile = useAppStore((s) => s.importJsonFile);
+  const fileInput = useRef<HTMLInputElement>(null);
+
   const onImport = async (file: File) => {
     try {
-      const ok = await importJsonFile(file);
-      if (ok) toast.success("Resume imported");
-    } catch (err) {
-      console.error(err);
-      toast.error("Could not import JSON — check it was exported from this builder");
+      if (await importJsonFile(file)) toast.success("Resume imported");
+    } catch {
+      toast.error("Could not import this file. Choose a JSON backup from Resume Forge or Resume Builder.");
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header
-        role="banner"
-        className="border-b border-slate-200 bg-white"
-      >
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4">
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">Resume Builder</h1>
-            <p className="text-sm text-slate-500">Edit locally. Export PDF or DOCX. Your data stays in this browser.</p>
-          </div>
-          <nav aria-label="Product" className="flex flex-wrap items-center gap-2">
-            <Button variant="ghost" onClick={() => setModal("about")}>
-              About
+    <div className="gallery">
+      <header>
+        <div className="gallery-width">
+          <h1><BrandMark />Resume Forge</h1>
+          <nav aria-label="Product">
+            <Button variant="ghost" onClick={() => setModal("about")}>About</Button>
+            <Button variant="ghost" onClick={() => setModal("privacy")}>Privacy</Button>
+            <Button variant="secondary" onClick={() => fileInput.current?.click()}>
+              <Upload size={16} aria-hidden="true" /> Import JSON
             </Button>
-            <Button variant="ghost" onClick={() => setModal("privacy")}>
-              Privacy
-            </Button>
-            <label className="inline-flex cursor-pointer items-center justify-center rounded-lg bg-teal-600 px-3 py-2 text-sm font-medium text-white hover:bg-teal-700">
-              Import JSON
-              <input
-                type="file"
-                accept="application/json,.json"
-                className="sr-only"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (file) void onImport(file);
-                }}
-              />
-            </label>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void onImport(file);
+              }}
+            />
           </nav>
         </div>
       </header>
 
-      <main id="main" className="mx-auto max-w-5xl px-4 py-8">
-        {resumes.length > 0 && (
-          <section aria-label="Your resumes" className="mb-8">
-            <h2 className="text-lg font-semibold text-slate-800">Your resumes</h2>
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-              {resumes.map((r) => (
-                <li key={r.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-slate-900">{r.title}</p>
-                    <p className="text-xs text-slate-500">{new Date(r.updatedAt).toLocaleString()}</p>
-                  </div>
-                  <div className="flex shrink-0 gap-1">
-                    <Button variant="secondary" onClick={() => void openResume(r.id)}>Open</Button>
-                    <Button variant="ghost" onClick={() => void duplicateResume(r.id)}>Duplicate</Button>
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        if (window.confirm(`Delete "${r.title}"?`)) void deleteResume(r.id);
-                      }}
-                    >
-                      Delete
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        <div className="mb-6 rounded-xl border border-teal-100 bg-teal-50/60 px-4 py-3 text-sm text-teal-900">
-          Have an existing <code className="rounded bg-white px-1">resume.json</code>? Use <strong>Import JSON</strong> —
-          files from the previous version (including <code className="rounded bg-white px-1">template: &quot;modern&quot;</code>) are supported.
-        </div>
-
-        <h2 className="text-lg font-semibold text-slate-800">Start with a template</h2>
-        <p className="mt-1 text-sm text-slate-500">
-          Classic Sidebar matches the original teal two-column layout.
-        </p>
-
-        <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {TEMPLATES.map((t) => (
-            <li key={t.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <TemplateThumb accent={t.previewAccent} />
-              <h3 className="mt-3 font-semibold text-slate-900">{t.name}</h3>
-              <p className="mt-1 text-sm text-slate-600">{t.description}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button onClick={() => void startBlank(t.id as TemplateId)}>Blank</Button>
-                <Button variant="secondary" onClick={() => void startSample(t.id as TemplateId)}>
-                  Load sample
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
+      <main id="main" className="gallery-width">
+        <Library />
+        <section aria-labelledby="new-title">
+          <div className="gallery-intro">
+            <div>
+              <h2 id="new-title">Start with a <em>template</em></h2>
+              <p>Choose a layout now, change it anytime. Export to PDF or Word.</p>
+            </div>
+            <button onClick={() => setModal("privacy")}>
+              <HardDrive size={17} aria-hidden="true" /> Stored in this browser
+            </button>
+          </div>
+          <ul className="template-grid">
+            {templates.map((template) => <TemplateCard key={template.id} template={template} />)}
+          </ul>
+        </section>
+        <footer>Moving between devices? Export a JSON backup, then use Import JSON to pick up where you left off.</footer>
       </main>
     </div>
   );

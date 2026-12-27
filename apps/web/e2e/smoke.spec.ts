@@ -7,15 +7,15 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 test("gallery shows brand and templates", async ({ page }) => {
   await page.goto("./");
   await expect(page.getByRole("banner")).toBeVisible();
-  await expect(page.getByText("Resume Builder").first()).toBeVisible();
+  await expect(page.getByText("Resume Forge").first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Start with a template" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Classic Sidebar" })).toBeVisible();
 });
 
 test("start blank opens editor", async ({ page }) => {
   await page.goto("./");
-  await page.getByRole("button", { name: "Blank" }).first().click();
-  await expect(page.getByRole("banner")).toContainText("Resume Builder");
+  await page.getByRole("button", { name: /blank/i }).first().click();
+  await expect(page.getByRole("banner")).toContainText("Resume Forge");
   await expect(page.getByLabel("Resume editor")).toBeVisible();
   await page.getByLabel("Full name").fill("Ada Lovelace");
   await expect(page.getByLabel("Resume preview")).toContainText("Ada Lovelace");
