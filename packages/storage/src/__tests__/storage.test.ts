@@ -72,3 +72,41 @@ it("protects newer edits and deletions from stale tabs", async () => {
   await expect(second.save(old)).rejects.toThrow("Another tab");
   expect(await first.load(doc.id)).toBeNull();
 });
+
+it("migrates unfinished, unversioned drafts without silently dropping skills", async () => {
+  const skills = Array.from({ length: 101 }, (_, i) => `Skill ${i}`);
+  const raw = JSON.stringify({ skills, contact: { email: "ada@" } });
+  const entries = new Map([["resume_draft", raw]]);
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => entries.get(key),
+    setItem: (key: string, value: string) => entries.set(key, value),
+    removeItem: (key: string) => entries.delete(key),
+  });
+  try {
+    const migrated = await migrateLegacyDraft();
+    expect(migrated?.skills).toEqual(skills);
+    const loaded = await new IndexedDbStorage().load(migrated!.id);
+    expect(loaded?.contact.email).toEqual("ada@");
+    expect(loaded?.skills).toEqual(skills);
+    expect(entries.has("resume_draft")).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("leaves oversized legacy data intact if recovery storage is full", async () => {
+  const raw = JSON.stringify({ skills: Array(1001).fill("skill") });
+  const entries = new Map([["resume_draft", raw]]);
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => entries.get(key),
+    setItem: () => { throw new Error("quota"); },
+    removeItem: (key: string) => entries.delete(key),
+  });
+  try {
+    await expect(migrateLegacyDraft()).rejects.toThrow("quota");
+    expect(entries.get("resume_draft")).toBe(raw);
+    expect(entries.size).toBe(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

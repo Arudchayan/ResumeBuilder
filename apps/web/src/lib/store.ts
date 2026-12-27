@@ -4,6 +4,7 @@ import {
   applyCommand,
   blankResume,
   createHistory,
+  DRAFT_LIST_LIMIT,
   dispatch,
   parseImportedResume,
   redo as redoHistory,
@@ -254,6 +255,26 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     apply(command) {
+      if (command.type === "setField" && command.path === "skills" &&
+          Array.isArray(command.value) && command.value.length > DRAFT_LIST_LIMIT &&
+          command.value.length > get().history.present.skills.length) {
+        toast.error(`A draft can contain up to ${DRAFT_LIST_LIMIT} skills.`);
+        return;
+      }
+      if (command.type === "updateArrayItem" && command.key === "jobs") {
+        const { sections } = command.item as ResumeDocument["jobs"][number];
+        const previous = get().history.present.jobs[command.index]?.sections;
+        if (sections.some(({ bullets }, i) => bullets.length > DRAFT_LIST_LIMIT &&
+            bullets.length > (previous?.[i]?.bullets.length ?? 0))) {
+          toast.error(`A job section can contain up to ${DRAFT_LIST_LIMIT} bullets.`);
+          return;
+        }
+      }
+      if (command.type === "setPhoto" &&
+          !/^data:image\/(png|jpeg|webp);base64,/i.test(command.dataUrl)) {
+        toast.error("Choose a PNG, JPG or WebP image.");
+        return;
+      }
       // Coalesce rapid keystrokes on the same field: mutate present without
       // pushing history, so typing a word is one undo step. A new edit
       // always invalidates the redo stack.
