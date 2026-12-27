@@ -10,20 +10,19 @@ export function ProductModals() {
     <>
       <Dialog open={modal === "about"} title="About Resume Forge" onClose={close}>
         <p>
-          Resume Builder is a local-first resume editor with live preview and PDF/DOCX export.
+          Resume Forge lets you edit and preview resumes without an account. Save a PDF through the print dialog or download a Word document.
           Your files stay in this browser unless you export them.
         </p>
-        <p className="mt-3">Version 2.0 — classic sidebar layout restored for compatibility with prior exports.</p>
+        <p className="mt-3">To continue on another device, export a JSON backup and choose Import JSON in the library. Earlier Resume Builder backups work too.</p>
         <div className="mt-4">
           <Button onClick={close}>Close</Button>
         </div>
       </Dialog>
       <Dialog open={modal === "privacy"} title="Privacy" onClose={close}>
         <p>
-          Your resume data is stored in this browser (IndexedDB). Nothing is uploaded to a server. Export files
-          are created on your device.
+          Your resume data is stored in this browser (IndexedDB). Export files are created on your device. Remote images can contact their host.
         </p>
-        <p className="mt-3">Clear site data for this origin to permanently remove drafts.</p>
+        <p className="mt-3">Clearing site data or leaving a private browsing session can erase drafts. Save a JSON backup first.</p>
         <div className="mt-4">
           <Button onClick={close}>Close</Button>
         </div>
