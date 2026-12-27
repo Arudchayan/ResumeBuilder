@@ -4,8 +4,9 @@ import {
   applyCommand,
   blankResume,
   createHistory,
+  DRAFT_LIST_LIMIT,
   dispatch,
-  parseResumeData,
+  parseImportedResume,
   redo as redoHistory,
   undo as undoHistory,
   sampleResume,
@@ -16,13 +17,39 @@ import {
 } from "@resume/core";
 import {
   IndexedDbStorage,
+  DraftConflict,
   migrateLegacyDraft,
   newResumeId,
   type ResumeMeta,
 } from "@resume/storage";
-import { downloadBlob, downloadDocx } from "@resume/export";
+import { downloadBlob } from "@resume/export";
 
-const library = new IndexedDbStorage();
+// Keep editing and switching documents possible when the browser blocks IDB.
+class SessionLibrary {
+  private docs = new Map<string, ResumeDocument>();
+
+  async save(doc: ResumeDocument) {
+    this.docs.set(doc.id, { ...doc, updatedAt: Date.now() });
+  }
+
+  async load(id: string) {
+    return this.docs.get(id) ?? null;
+  }
+
+  async delete(id: string) {
+    this.docs.delete(id);
+  }
+
+  async list(): Promise<ResumeMeta[]> {
+    return [...this.docs.values()]
+      .map(({ id, name, template, updatedAt }) => ({
+        id, title: name || "Untitled resume", template, updatedAt,
+      }))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+}
+
+let library: IndexedDbStorage | SessionLibrary = new IndexedDbStorage();
 
 type Screen = "gallery" | "editor";
 
@@ -65,6 +92,7 @@ function resetTyping() {
 
 interface AppState {
   ready: boolean;
+  sessionOnly: boolean;
   screen: Screen;
   history: HistoryState;
   resumes: ResumeMeta[];
@@ -83,7 +111,6 @@ interface AppState {
   redo: () => void;
   startBlank: (template: TemplateId) => Promise<void>;
   startSample: (template: TemplateId) => Promise<void>;
-  loadDocument: (doc: ResumeDocument) => void;
   refreshLibrary: () => Promise<void>;
   openResume: (id: string) => Promise<void>;
   duplicateResume: (id: string) => Promise<void>;
@@ -94,48 +121,111 @@ interface AppState {
 }
 
 export const useAppStore = create<AppState>((set, get) => {
-  // Serialized autosave: concurrent triggers queue a follow-up pass so the
-  // last write always reflects the latest present.
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let inFlight = false;
-  let queued = false;
-  const runSave = async () => {
-    if (inFlight) {
-      queued = true;
-      return;
-    }
-    inFlight = true;
-    try {
-      await get().saveNow();
-    } finally {
-      inFlight = false;
-      if (queued) {
-        queued = false;
-        await get().saveNow();
+  let saving: Promise<boolean> | undefined;
+  let booting: Promise<void> | undefined;
+
+  // All writes share one queue, including keyboard saves and navigation.
+  // If the user types during a transaction, drain the newer revision before
+  // allowing the editor to be replaced.
+  const drain = async () => {
+    while (get().dirty) {
+      const doc = get().history.present;
+      try {
+        await library.save(doc);
+      } catch (err) {
+        if (err instanceof DraftConflict) {
+          // Preserve the newer stored document and this tab's complete undo history.
+          const id = newResumeId("recovered");
+          const rekey = (item: ResumeDocument) => ({ ...item, id });
+          const { past, present, future } = get().history;
+          set({ history: { past: past.map(rekey), present: rekey(present), future: future.map(rekey) } });
+          toast.warning("Another tab changed the original. Saving these edits as a separate draft.");
+          continue;
+        }
+        toast.error(quotaMessage(err));
+        return false;
+      }
+      if (get().history.present === doc) {
+        set({ dirty: false, lastSaved: get().sessionOnly ? null : Date.now() });
       }
     }
-  };
-  const scheduleSave = () => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      void runSave();
-    }, 800);
+    return true;
   };
 
-  // Best-effort flush on unload. Async IndexedDB writes may not complete
-  // once the page is gone; the 800ms debounce covers anything older.
+  const flush = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    if (!saving) saving = drain().finally(() => { saving = undefined; });
+    return saving;
+  };
+
+  const scheduleSave = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => void flush(), 600);
+  };
+
   if (typeof window !== "undefined") {
-    const flush = () => {
-      if (get().dirty) void runSave();
-    };
     window.addEventListener("pagehide", flush);
-    window.addEventListener("beforeunload", flush);
+    window.addEventListener("beforeunload", (event) => {
+      if (get().dirty || get().sessionOnly && get().resumes.length > 0) {
+        void flush();
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    });
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") flush();
+      if (document.visibilityState === "hidden") void flush();
     });
   }
 
+  const activate = (doc: ResumeDocument) => {
+    resetTyping();
+    set({
+      history: createHistory(doc),
+      screen: "editor",
+      activeSection: "identity",
+      dirty: false,
+      lastSaved: get().sessionOnly ? null : doc.updatedAt,
+    });
+  };
+
+  const create = async (doc: ResumeDocument) => {
+    if (!(await flush())) return false;
+    doc.updatedAt = Date.now();
+    await library.save(doc);
+    activate(doc);
+    await get().refreshLibrary();
+    return true;
+  };
+
+  const initialize = async () => {
+    try {
+      try {
+        await migrateLegacyDraft();
+      } catch {
+        toast.error("Could not migrate your old draft. It will be retried next time.");
+      }
+      const resumes = await library.list();
+      set({ resumes });
+      if (resumes[0]) {
+        try {
+          const doc = await library.load(resumes[0].id);
+          if (doc) activate(doc);
+        } catch {
+          toast.error("Could not open the latest draft. Your library is still available.");
+        }
+      }
+    } catch {
+      library = new SessionLibrary();
+      set({ sessionOnly: true });
+    } finally {
+      set({ ready: true });
+    }
+  };
+
   return {
+    sessionOnly: false,
     ready: false,
     screen: "gallery",
     history: createHistory(blankResume()),
@@ -146,61 +236,45 @@ export const useAppStore = create<AppState>((set, get) => {
     lastSaved: null,
     modal: null,
 
-    async bootstrap() {
-      try {
-        const migrated = await migrateLegacyDraft();
-        const list = await library.list();
-        set({ resumes: list });
-        if (migrated) {
-          resetTyping();
-          set({
-            history: createHistory(migrated),
-            screen: "editor",
-            ready: true,
-            lastSaved: Date.now(),
-          });
-          return;
-        }
-        if (list[0]) {
-          try {
-            const doc = await library.load(list[0].id);
-            if (doc) {
-              resetTyping();
-              set({
-                history: createHistory(doc),
-                screen: "editor",
-                ready: true,
-                lastSaved: doc.updatedAt || Date.now(),
-              });
-              return;
-            }
-          } catch (err) {
-            console.error("Failed to open most recent resume", err);
-          }
-        }
-      } catch (err) {
-        // IndexedDB unavailable (private mode, blocked) — land on the
-        // gallery instead of hanging on a loading screen forever.
-        console.error("Failed to initialize library", err);
-        toast.error("Local library unavailable — you can still edit, but saving is disabled.");
-      }
-      set({ ready: true, screen: "gallery" });
+    bootstrap() {
+      return booting ??= initialize();
     },
 
-    setScreen(screen) {
+    async setScreen(screen) {
+      if (!(await flush())) return;
       set({ screen });
     },
     setActiveSection(id) {
       set({ activeSection: id });
     },
     setZoom(zoom) {
-      set({ zoom: Math.min(1.25, Math.max(0.5, zoom)) });
+      set({ zoom: Math.min(1.25, Math.max(0.2, zoom)) });
     },
     setModal(modal) {
       set({ modal });
     },
 
     apply(command) {
+      if (command.type === "setField" && command.path === "skills" &&
+          Array.isArray(command.value) && command.value.length > DRAFT_LIST_LIMIT &&
+          command.value.length > get().history.present.skills.length) {
+        toast.error(`A draft can contain up to ${DRAFT_LIST_LIMIT} skills.`);
+        return;
+      }
+      if (command.type === "updateArrayItem" && command.key === "jobs") {
+        const { sections } = command.item as ResumeDocument["jobs"][number];
+        const previous = get().history.present.jobs[command.index]?.sections;
+        if (sections.some(({ bullets }, i) => bullets.length > DRAFT_LIST_LIMIT &&
+            bullets.length > (previous?.[i]?.bullets.length ?? 0))) {
+          toast.error(`A job section can contain up to ${DRAFT_LIST_LIMIT} bullets.`);
+          return;
+        }
+      }
+      if (command.type === "setPhoto" &&
+          !/^data:image\/(png|jpeg|webp);base64,/i.test(command.dataUrl)) {
+        toast.error("Choose a PNG, JPG or WebP image.");
+        return;
+      }
       // Coalesce rapid keystrokes on the same field: mutate present without
       // pushing history, so typing a word is one undo step. A new edit
       // always invalidates the redo stack.
@@ -242,16 +316,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
     async startBlank(template) {
       try {
-        const doc = await library.create(template);
-        resetTyping();
-        set({
-          history: createHistory(doc),
-          resumes: await library.list(),
-          screen: "editor",
-          activeSection: "identity",
-          dirty: false,
-          lastSaved: Date.now(),
-        });
+        await create(blankResume({ template }));
       } catch (err) {
         toast.error(quotaMessage(err));
       }
@@ -259,28 +324,10 @@ export const useAppStore = create<AppState>((set, get) => {
 
     async startSample(template) {
       try {
-        const doc = sampleResume();
-        doc.template = template;
-        doc.id = newResumeId("sample");
-        await library.save(doc);
-        resetTyping();
-        set({
-          history: createHistory(doc),
-          resumes: await library.list(),
-          screen: "editor",
-          activeSection: "identity",
-          dirty: false,
-          lastSaved: Date.now(),
-        });
+        await create({ ...sampleResume(), template, id: newResumeId("sample") });
       } catch (err) {
         toast.error(quotaMessage(err));
       }
-    },
-
-    loadDocument(doc) {
-      resetTyping();
-      set({ history: createHistory(doc), dirty: true });
-      scheduleSave();
     },
 
     async refreshLibrary() {
@@ -292,6 +339,7 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     async openResume(id) {
+      if (!(await flush())) return;
       try {
         const doc = await library.load(id);
         if (!doc) {
@@ -299,20 +347,14 @@ export const useAppStore = create<AppState>((set, get) => {
           set({ resumes: await library.list() });
           return;
         }
-        resetTyping();
-        set({
-          history: createHistory(doc),
-          screen: "editor",
-          activeSection: "identity",
-          dirty: false,
-          lastSaved: doc.updatedAt || Date.now(),
-        });
+        activate(doc);
       } catch (err) {
         toast.error(`Could not open resume (${err instanceof Error ? err.message : "unknown error"}).`);
       }
     },
 
     async duplicateResume(id) {
+      if (!(await flush())) return;
       try {
         const src = await library.load(id);
         if (!src) {
@@ -324,24 +366,16 @@ export const useAppStore = create<AppState>((set, get) => {
           id: newResumeId("copy"),
           name: `${src.name || "Untitled resume"} (copy)`,
         };
-        await library.save(copy);
-        resetTyping();
-        set({
-          history: createHistory(copy),
-          resumes: await library.list(),
-          screen: "editor",
-          activeSection: "identity",
-          dirty: false,
-          lastSaved: Date.now(),
-        });
+        await create(copy);
       } catch (err) {
         toast.error(quotaMessage(err));
       }
     },
 
     async deleteResume(id) {
+      if (!(await flush())) return;
       try {
-        await library.delete(id);
+        await library.delete(id, get().resumes.find((r) => r.id === id)?.updatedAt);
         const resumes = await library.list();
         // If the open document was deleted, reset to blank so the next
         // autosave cannot resurrect it.
@@ -352,24 +386,18 @@ export const useAppStore = create<AppState>((set, get) => {
           set({ resumes });
         }
       } catch (err) {
+        await get().refreshLibrary();
         toast.error(`Could not delete resume (${err instanceof Error ? err.message : "unknown error"}).`);
       }
     },
 
     async saveNow() {
-      const doc = get().history.present;
-      try {
-        await library.save(doc);
-      } catch (err) {
-        toast.error(quotaMessage(err));
+      const ok = await flush();
+      if (get().sessionOnly) {
+        toast.warning("Session only. Export a JSON backup to keep your work.");
         return false;
       }
-      // Only clear dirty when nothing changed mid-save; concurrent edits
-      // keep dirty:true and rely on the queued follow-up pass.
-      if (get().history.present === doc) {
-        set({ dirty: false, lastSaved: Date.now() });
-      }
-      return true;
+      return ok;
     },
 
     async importJsonFile(file) {
@@ -383,18 +411,10 @@ export const useAppStore = create<AppState>((set, get) => {
           toast.error("File is too large. Limit is 10MB.");
           return false;
         }
-        const doc = parseResumeData(JSON.parse(text) as unknown);
-        if (!doc.id) doc.id = newResumeId("import");
-        await library.save(doc);
-        resetTyping();
-        set({
-          history: createHistory(doc),
-          resumes: await library.list(),
-          screen: "editor",
-          dirty: false,
-          lastSaved: Date.now(),
-        });
-        return true;
+        const doc = parseImportedResume(JSON.parse(text));
+        // A backup is a new document. Never let its embedded ID overwrite local work.
+        doc.id = newResumeId("import");
+        return await create(doc);
       } catch (err) {
         toast.error(
           err instanceof SyntaxError
@@ -407,7 +427,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
     exportJson() {
       const doc = get().history.present;
-      const json = JSON.stringify(doc, null, 2);
+      const json = JSON.stringify({ ...doc, backupFormat: "resume-forge-draft-v1" }, null, 2);
       downloadBlob(new Blob([json], { type: "application/json" }), sanitizeFilename(doc.name));
     },
   };

@@ -7,6 +7,7 @@ import {
   undo,
   redo,
   parseResumeData,
+  parseImportedResume,
 } from "../index.js";
 
 describe("resumeSchema", () => {
@@ -65,4 +66,15 @@ describe("commands + history", () => {
     });
     expect(doc.sectionOrder?.[0]).toBe("skills");
   });
+});
+
+it("requires opt-in for remote images on import", () => {
+  const photo = { enabled: true, url: "https://example.org/image.png" };
+  expect(parseImportedResume({ name: "Ada", photo }).photo).toMatchObject({ ...photo, enabled: false });
+});
+
+it("restores unfinished contact fields in a draft backup while retaining structural checks", () => {
+  const data = { backupFormat: "resume-forge-draft-v1", contact: { email: "a@" } };
+  expect(parseImportedResume(data).contact.email).toBe("a@");
+  expect(() => parseImportedResume({ ...data, contact: 1 })).toThrow();
 });
