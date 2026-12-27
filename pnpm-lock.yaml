@@ -6,7 +6,11 @@ settings:
 
 importers:
 
-  .: {}
+  .:
+    devDependencies:
+      vitest:
+        specifier: ^5.0.0
+        version: 5.0.0(@types/node@25.9.5)(vite@8.3.0(@types/node@25.9.5)(jiti@2.7.0))
 
   apps/web:
     dependencies:
@@ -91,6 +95,9 @@ importers:
         specifier: ^9.5.1
         version: 9.7.1
     devDependencies:
+      jszip:
+        specifier: 3.10.1
+        version: 3.10.1
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -129,6 +136,9 @@ importers:
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
+      vitest:
+        specifier: ^5.0.0
+        version: 5.0.0(@types/node@25.9.5)(vite@8.3.0(@types/node@25.9.5)(jiti@2.7.0))
 
   packages/ui:
     devDependencies:

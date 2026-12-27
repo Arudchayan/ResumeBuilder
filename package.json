@@ -2,7 +2,7 @@
   "name": "resume-builder",
   "version": "2.0.0",
   "private": true,
-  "description": "State-of-the-art local-first Resume Builder (monorepo)",
+  "description": "Resume Forge, a local-first resume editor",
   "type": "module",
   "packageManager": "pnpm@9.15.0",
   "scripts": {
@@ -23,5 +23,8 @@
   "license": "MIT",
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "vitest": "^5.0.0"
   }
 }
