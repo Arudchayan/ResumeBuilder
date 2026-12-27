@@ -19,8 +19,8 @@ test("mobile editing, section controls, preview and export review at 320px", asy
     }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   }
-  await expect(page.locator(".sheet")).toContainText("Sam Rivera");
-  await expect.poll(async () => (await page.locator(".sheet").boundingBox())!.width).toBeLessThan(300);
+  await expect(page.locator(".workspace-preview .sheet")).toContainText("Sam Rivera");
+  await expect.poll(async () => (await page.locator(".workspace-preview .sheet").boundingBox())!.width).toBeLessThan(300);
   await expect.poll(async () => (await page.locator(".preview-stage").boundingBox())!.height).toBeLessThan(500);
   await button("Export").click();
   await expect(button("Back up JSON")).toBeVisible();
@@ -35,7 +35,7 @@ test("role filter affects output only, Word downloads and full JSON survives", a
     name: "resume.json", mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify({ name: "Sam", jobs })),
   });
-  const preview = page.locator(".sheet");
+  const preview = page.locator(".workspace-preview .sheet");
   await expect(preview).toContainText("Intern");
   await page.locator(".layout-options summary").click();
   await page.getByRole("button", { name: "First 3 roles only" }).click();
@@ -61,7 +61,7 @@ test("Chromium prints one page of the requested size without editor chrome", asy
     await page.locator("#paper-select").selectOption(paper);
     await page.emulateMedia({ media: "print" });
     await expect(page.locator(".workspace-header")).toBeHidden();
-    await expect(page.locator(".sheet")).toContainText("Sam Rivera");
+    await expect(page.locator(".workspace-preview .sheet")).toContainText("Sam Rivera");
     const pdf = (await page.pdf({ preferCSSPageSize: true })).toString("latin1");
     const boxes = Array.from(pdf.matchAll(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/g));
     expect(boxes).toHaveLength(1);
@@ -78,7 +78,7 @@ test("export review helps restore a hidden identity", async ({ page }) => {
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByText("Identity is hidden").click();
   await page.getByRole("button", { name: "Hidden", exact: true }).click();
-  await expect(page.locator(".sheet")).toContainText("Maya Chen");
+  await expect(page.locator(".workspace-preview .sheet")).toContainText("Maya Chen");
 });
 
 test("a tailored copy has a private library title and keeps the applicant name", async ({ page }) => {
@@ -89,7 +89,7 @@ test("a tailored copy has a private library title and keeps the applicant name",
   await expect(page.getByLabel("Full name")).toHaveValue("Maya Chen");
   await expect(page.getByLabel("Library title")).toHaveValue("Maya Chen (copy)");
   await page.getByLabel("Library title").fill("Transit application");
-  await expect(page.locator(".sheet")).not.toContainText("Transit application");
+  await expect(page.locator(".workspace-preview .sheet")).not.toContainText("Transit application");
   await page.locator(".brand-lockup").click();
   await expect(page.getByRole("button", { name: "Open Transit application" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Maya Chen" })).toBeVisible();
