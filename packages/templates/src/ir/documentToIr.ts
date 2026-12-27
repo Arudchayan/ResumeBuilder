@@ -53,7 +53,7 @@ function dateRange(start?: string, end?: string) {
 
 export interface LayoutOptions {
   skillsDensity?: SkillsDensity;
-  allowRemotePhoto?: boolean;
+  allowRemotePhoto?: string;
 }
 
 // Live edits can contain incomplete URLs before a saved document is validated.
@@ -82,9 +82,11 @@ function buildColumn(doc: ResumeDocument, target: "aside" | "main", options: Lay
     switch (sectionId) {
       case "photo": {
         if (!sidebar || !doc.photo.enabled) break;
-        const src = doc.photo.dataUrl || doc.photo.url;
+        const src = doc.photo.dataUrl;
         const local = /^data:image\/(png|jpeg|gif|webp|avif|bmp);base64,/i.test(src);
-        const safe = local ? src : options.allowRemotePhoto ? webUrl(src) : undefined;
+        // Consent is scoped to one exact address, even during deferred renders.
+        const approved = options.allowRemotePhoto === doc.photo.url && doc.photo.url.startsWith("https://");
+        const safe = local ? src : approved ? webUrl(doc.photo.url) : undefined;
         if (safe) push({ type: "photo", src: safe, sectionId });
         break;
       }
