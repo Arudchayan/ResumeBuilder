@@ -1,4 +1,6 @@
-import type { ResumeDocument } from "../schema/resume.js";export const SECTION_CONFIG = [
+import type { ResumeDocument } from "../schema/resume.js";
+
+export const SECTION_CONFIG = [
   { id: "identity", label: "Identity", required: true, blurb: "Make the first impression clear: your name, positioning, and short profile." },
   { id: "photo", label: "Photo", required: false, blurb: "Add an optional professional photo for templates that support it." },
   { id: "contact", label: "Contact & Links", required: true, blurb: "Give recruiters an easy way to reach you and find your work." },
@@ -28,7 +30,7 @@ export function getDefaultSectionOrder(): string[] {
 
 export function blankResume(overrides: Partial<ResumeDocument> = {}): ResumeDocument {
   return {
-    id: crypto.randomUUID(),
+    id: globalThis.crypto?.randomUUID?.() ?? `draft-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     name: "",
     headline: "",
     summary: "",

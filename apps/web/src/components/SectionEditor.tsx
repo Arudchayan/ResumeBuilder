@@ -139,11 +139,16 @@ export function SectionEditor({ doc, sectionId, apply }: Props) {
                       return;
                     }
                     const reader = new FileReader();
+                    // Switching sections or drafts unmounts the picker. A new
+                    // selection also supersedes any read still in flight.
+                    const current = () => input.isConnected && input.files?.[0] === file;
                     reader.onerror = () => {
+                      if (!current()) return;
                       toast.error("Could not read that image. Try a different file.");
                       input.value = "";
                     };
                     reader.onload = () => {
+                      if (!current()) return;
                       if (!reader.result) {
                         toast.error("Could not read that image. Try a different file.");
                         input.value = "";

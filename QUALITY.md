@@ -20,3 +20,18 @@ Total 20/100 measures these selected acceptance checks, not a market percentile.
 4. Recheck the integrated branch and review remaining failure modes before release.
 
 [Reactive Resume](https://rxresu.me/) offers PDF and Word alongside writing and checking. [Overleaf](https://www.overleaf.com/gallery/tagged/cv) shows real examples for template selection. Preserve a browser-local workflow and surface useful omissions without inventing a hiring score. Follow [Harvard career guidance](https://careerservices.fas.harvard.edu/resources/create-a-strong-resume/) on clarity and specificity. Use [WCAG reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) for the 320 CSS pixel target and [MDN paged media](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@page) for print sizing.
+
+## Integrated evidence
+
+| Area | Before | After | Evidence |
+|---|---:|---:|---|
+| Drafts | 5 | 25 | Storage and store tests check unfinished edits, import IDs, queued saves, interrupted migration and stale tabs. |
+| Editing | 5 | 20 | Chromium covers blank editing, 320px section controls, a four-role backup under a three-role filter, and review links. |
+| Output | 5 | 25 | Browser downloads, A4 and Letter PDF MediaBox checks, IR tests and decompressed DOCX assertions. |
+| Experience | 0 | 15 | Real inert sample sheets, gallery network assertion and initial entry below 180 kB gzip. |
+| Delivery | 5 | 15 | Frozen install, production build, workspace typecheck and root tests pass. |
+| Total | 20 | 100 | All 20 defined checks passed locally. |
+
+The integrated build measured 128.88 kB initial JS gzip with a separate 106.20 kB Word chunk. The initial run of the integrated suite passed 46 unit tests and 13 Chromium scenarios. The command benchmark in packages/core/src/__tests__/typingBenchmark.ts measures the median of 15 batches of 50 contact changes with a 4 MB photo string. In the same workspace it fell from 220.350 ms to 0.036 ms. It excludes browser rendering, React and storage.
+
+This score covers the listed acceptance checks only. Browser tests use Chromium with desktop and narrow viewports. They do not establish cross-browser parity, physical printer behavior, assistive technology conformance or exact pagination in desktop Word. Review final page breaks in the print dialog. The suite inspects Word XML and includes no live recruiting-system certification.

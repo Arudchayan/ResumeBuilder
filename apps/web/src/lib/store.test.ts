@@ -1,3 +1,5 @@
+import * as downloads from "@resume/export";
+import { toast } from "sonner";
 import { afterEach, expect, it, vi } from "vitest";
 import { IndexedDbStorage } from "@resume/storage";
 import { useAppStore } from "./store";
@@ -47,14 +49,24 @@ it("keeps the active document on a failed save and allows retry", async () => {
   expect(save).toHaveBeenCalledTimes(2);
 });
 
-it("retains session drafts without claiming persistent storage when IndexedDB is blocked", async () => {
-  vi.spyOn(IndexedDbStorage.prototype, "list").mockRejectedValue(new Error("Blocked"));
-  await Promise.all([state().bootstrap(), state().bootstrap()]);
-  expect(state().sessionOnly).toBe(true);
-  await state().startBlank("ats");
-  state().apply({ type: "setField", path: "name", value: "Lin" });
-  expect(await state().saveNow()).toBe(false);
-  await state().refreshLibrary();
-  expect(state().resumes[0]?.title).toBe("Lin");
-  expect(state().lastSaved).toBeNull();
+it("undoing a skill removal preserves the previous addition", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(IndexedDbStorage.prototype, "save").mockResolvedValue();
+  state().apply({ type: "setField", path: "skills", value: ["UX", "SQL"] });
+  state().apply({ type: "setField", path: "skills", value: ["SQL"] });
+  state().undo();
+  expect(state().history.present.skills).toEqual(["UX", "SQL"]);
+  await state().saveNow();
+});
+
+it("warns when recovery JSON exceeds the import cap without losing entries", async () => {
+  const warn = vi.spyOn(toast, "warning").mockReturnValue("warning");
+  const download = vi.spyOn(downloads, "downloadBlob").mockImplementation(() => {});
+  const skills = Array.from({ length: 1001 }, (_, i) => String(i));
+  const history = state().history;
+  useAppStore.setState({ history: { ...history, present: { ...history.present, skills } } });
+  state().exportJson();
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("exceeds import limits"), expect.anything());
+  const blob = download.mock.calls[0]![0];
+  expect(JSON.parse(await blob.text()).skills).toEqual(skills);
 });

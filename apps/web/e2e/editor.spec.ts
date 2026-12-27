@@ -44,6 +44,7 @@ test("role filter affects output only, Word downloads and full JSON survives", a
   const backup = page.waitForEvent("download");
   await page.getByText("Back up JSON").click();
   expect(JSON.parse(await readFile(await (await backup).path(), "utf8")).jobs).toHaveLength(4);
+  await page.getByRole("button", { name: "Export", exact: true }).click();
   const word = page.waitForEvent("download");
   await page.getByText("Download Word").click();
   const file = await word;
@@ -93,4 +94,42 @@ test("a tailored copy has a private library title and keeps the applicant name",
   await page.locator(".brand-lockup").click();
   await expect(page.getByRole("button", { name: "Open Transit application" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Maya Chen" })).toBeVisible();
+});
+
+test("keyboard access to exports and return to library", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: /Start blank/ }).first().press("Enter");
+  const open = page.getByRole("button", { name: "Export", exact: true });
+  await open.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+  await page.getByRole("button", { name: "Back to library" }).press("Enter");
+  await expect(page.getByRole("searchbox")).toBeVisible();
+});
+
+test("a delayed portrait cannot follow the applicant into another draft", async ({ page }) => {
+  await page.addInitScript(() => {
+    FileReader.prototype.readAsDataURL = function () {
+      Object.defineProperty(this, "result", { value: "data:image/png;base64,AA==" });
+      window.addEventListener("finish-portrait", () => this.dispatchEvent(new ProgressEvent("load")), { once: true });
+    };
+  });
+  await page.goto("./");
+  const blank = page.getByRole("button", { name: /Start blank with Classic/ });
+  await blank.click();
+  await page.getByRole("button", { name: "Photo", exact: true }).click();
+  await page.getByLabel("Upload resume photo").setInputFiles({
+    name: "portrait.png", mimeType: "image/png", buffer: Buffer.from([0]),
+  });
+  await page.getByRole("button", { name: "Back to library" }).click();
+  await blank.click();
+  await page.getByLabel("Full name").fill("Sam Rivera");
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-portrait")));
+  await page.getByRole("button", { name: "Hide Identity" }).click();
+  await expect(page.locator(".workspace-preview img")).toHaveCount(0);
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const download = page.waitForEvent("download");
+  await page.getByText("Download Word").click();
+  expect((await download).suggestedFilename()).toBe("resume.docx");
 });

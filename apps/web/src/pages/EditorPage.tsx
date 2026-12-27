@@ -28,10 +28,8 @@ import {
   ChevronUp,
   ChevronDown,
   HelpCircle,
-
   Maximize2,
   Minimize2,
-
   Redo2,
   RotateCcw,
   Ruler,
@@ -274,7 +272,7 @@ export function EditorPage() {
   const runExport = async (kind: "pdf" | "docx") => {
     setExporting(kind);
     try {
-      const filename = sanitizeFilename(doc.name, "");
+      const filename = sanitizeFilename(output.sectionVisibility.identity === false ? "" : doc.name, "");
       if (kind === "pdf") {
         setExportOpen(false);
         await document.fonts.ready;
@@ -358,12 +356,12 @@ export function EditorPage() {
     <div className="workspace-page" style={cssVars}>
       <header className="workspace-header" role="banner">
         <div className="workspace-header-inner">
-          <button type="button" className="brand-lockup" title="Back to library" onClick={() => setScreen("gallery")}>
+          <button type="button" className="brand-lockup" aria-label="Back to library" title="Back to library" onClick={() => setScreen("gallery")}>
             <BrandMark />
             <span className="brand-copy">
               <span className="brand-title">Resume Forge</span>
               <span className="brand-context">
-                {doc.draftTitle?.trim() || doc.name || "Untitled resume"} <span aria-hidden="true">·</span>{" "}
+                ← Library · {doc.draftTitle?.trim() || doc.name || "Untitled resume"} <span aria-hidden="true">·</span>{" "}
                 {TEMPLATES.find((template) => template.id === doc.template)?.name}
               </span>
             </span>
@@ -429,7 +427,7 @@ export function EditorPage() {
             <FileText size={18} /> Download Word (.docx)
           </Button>
           <p>Editable document. Word may reflow the layout. For portraits, upload a JPG or PNG.</p>
-          <Button variant="secondary" onClick={exportJson}>
+          <Button variant="secondary" onClick={() => { setExportOpen(false); exportJson(); }}>
             <FileJson size={18} /> Back up JSON
           </Button>
           <p>Includes hidden content. Import this file to continue editing on another device.</p>
