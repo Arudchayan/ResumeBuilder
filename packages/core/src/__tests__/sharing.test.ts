@@ -71,3 +71,24 @@ it("keeps every known section editable once, in the user's preferred order", () 
   expect(new Set(order)).toEqual(new Set(SECTION_CONFIG.map(({ id }) => id)));
   expect(original).toEqual(["skills", "unknown", "contact", "skills"]);
 });
+
+it("edits a bounded library title without changing the name on the resume", () => {
+  const doc = blankResume({ name: "Ada" });
+  const title = "a".repeat(120);
+  const titled = applyCommand(doc, { type: "setField", path: "draftTitle", value: title });
+  expect(titled.draftTitle).toBe(title);
+  expect(titled.name).toBe(doc.name);
+  expect(applyCommand(doc, { type: "setDocument", document: titled }).draftTitle).toBe(title);
+  expect(applyCommand(titled, { type: "setField", path: "draftTitle", value: title + "x" })).toBe(titled);
+  expect(applyCommand(titled, { type: "setField", path: "draftTitle", value: "" }).draftTitle).toBe("");
+});
+
+it("allows a field command to clear but never inject an uploaded portrait", () => {
+  const photo = { enabled: true, dataUrl: "data:image/png;base64,AQ==", url: "" };
+  const doc = blankResume({ photo });
+  const path = "photo.dataUrl";
+  expect(applyCommand(doc, { type: "setField", path, value: "https://example.org" })).toBe(doc);
+  const next = applyCommand(doc, { type: "setField", path, value: "" });
+  expect(next.photo).toEqual({ ...photo, dataUrl: "" });
+  expect(doc.photo.dataUrl).toBe("data:image/png;base64,AQ==");
+});
