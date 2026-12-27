@@ -24,3 +24,34 @@ describe("documentToIr", () => {
     expect(TEMPLATES.map((t) => t.id).sort()).toEqual(["ats", "compact", "sidebar"]);
   });
 });
+
+describe("resume content fidelity", () => {
+  it.each(["sidebar", "ats", "compact"] as const)("omits empty rows in %s", (template) => {
+    const doc = blankResume({ template, edus: [{ degree: "", school: "", when: "" }] });
+    expect(documentToIr(doc).columns.flatMap((c) => c.blocks)).toEqual([]);
+  });
+
+  it("preserves skills order and links even with partial, duplicate legacy sections", () => {
+    const doc = blankResume({
+      template: "ats", name: "Ada", skills: ["JS", "SQL"],
+      links: [{ label: "", url: "example.com" }],
+      sectionOrder: ["skills", "skills", "identity"],
+    });
+    const blocks = documentToIr(doc, { skillsDensity: "compact" }).columns[0]!.blocks;
+    expect(blocks[0]).toMatchObject({ type: "heading", text: "Skills" });
+    expect(blocks[1]).toMatchObject({ text: "JS, SQL", compact: true });
+    expect(blocks[2]).toMatchObject({ text: "Ada" });
+    expect(blocks.at(-1)).toMatchObject({ href: "https://example.com/", label: "example.com" });
+  });
+
+  it("does not load a portrait from a remote or legacy URL without opt-in", () => {
+    const doc = blankResume({ photo: { enabled: true, dataUrl: "https://example.com/p.jpg", url: "" } });
+    expect(documentToIr(doc).columns[0]?.blocks).toEqual([]);
+    expect(documentToIr(doc, { allowRemotePhoto: true }).columns[0]?.blocks[0]).toMatchObject({ type: "photo" });
+  });
+
+  it("never creates active links for unsupported schemes while typing", () => {
+    const doc = blankResume({ links: [{ label: "Portfolio", url: "file:///tmp/example" }] });
+    expect(documentToIr(doc).columns[0]?.blocks.some((b) => b.type === "link")).toBe(false);
+  });
+});
